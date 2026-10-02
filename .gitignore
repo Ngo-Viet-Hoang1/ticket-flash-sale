@@ -1,0 +1,24 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+.vs/
+*.suo
+# User Secrets (KHÔNG commit)
+**/secrets.json
+**/*secrets*.json
+# Environment files
+.env
+.env.*
+!.env.example
+# Node
+**/node_modules/
+**/.next/
+# IDE
+.idea/
+.vscode/settings.json
+# OS
+.DS_Store
+Thumbs.db
+
+**/docs
