@@ -1,0 +1,32 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TicketFlashSale.API/TicketFlashSale.API.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Events/">
+    <Project Path="src/Modules/Events/TicketFlashSale.Modules.Events/TicketFlashSale.Modules.Events.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/TicketFlashSale.Modules.Identity/TicketFlashSale.Modules.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Orders/">
+    <Project Path="src/Modules/Orders/TicketFlashSale.Modules.Orders/TicketFlashSale.Modules.Orders.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Payments/">
+    <Project Path="src/Modules/Payments/TicketFlashSale.Modules.Payments/TicketFlashSale.Modules.Payments.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reservations/">
+    <Project Path="src/Modules/Reservations/TicketFlashSale.Modules.Reservations/TicketFlashSale.Modules.Reservations.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Tickets/">
+    <Project Path="src/Modules/Tickets/TicketFlashSale.Modules.Tickets/TicketFlashSale.Modules.Tickets.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/TicketFlashSale.Shared/TicketFlashSale.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TicketFlashSale.ArchitectureTests/TicketFlashSale.ArchitectureTests.csproj" />
+    <Project Path="tests/TicketFlashSale.IntegrationTests/TicketFlashSale.IntegrationTests.csproj" />
+    <Project Path="tests/TicketFlashSale.UnitTests/TicketFlashSale.UnitTests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="Asp.Versioning.Mvc" />
+    <PackageReference Include="MassTransit" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\TicketFlashSale.Shared\TicketFlashSale.Shared.csproj" />
+    <ProjectReference Include="..\Modules\Identity\TicketFlashSale.Modules.Identity\TicketFlashSale.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Modules\Events\TicketFlashSale.Modules.Events\TicketFlashSale.Modules.Events.csproj" />
+    <ProjectReference Include="..\Modules\Reservations\TicketFlashSale.Modules.Reservations\TicketFlashSale.Modules.Reservations.csproj" />
+    <ProjectReference Include="..\Modules\Orders\TicketFlashSale.Modules.Orders\TicketFlashSale.Modules.Orders.csproj" />
+    <ProjectReference Include="..\Modules\Payments\TicketFlashSale.Modules.Payments\TicketFlashSale.Modules.Payments.csproj" />
+    <ProjectReference Include="..\Modules\Tickets\TicketFlashSale.Modules.Tickets\TicketFlashSale.Modules.Tickets.csproj" />
+  </ItemGroup>
+
+</Project>
