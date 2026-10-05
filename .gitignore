@@ -4,19 +4,28 @@
 *.user
 .vs/
 *.suo
-# User Secrets (KHÔNG commit)
+
+# User Secrets 
 **/secrets.json
 **/*secrets*.json
+
+# Secret files
+secrets.json
+appsettings.*.local.json
+
 # Environment files
 .env
 .env.*
 !.env.example
+
 # Node
 **/node_modules/
 **/.next/
+
 # IDE
 .idea/
 .vscode/settings.json
+
 # OS
 .DS_Store
 Thumbs.db

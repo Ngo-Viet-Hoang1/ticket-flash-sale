@@ -1,0 +1,30 @@
+using MassTransit;
+using MediatR;
+using TicketFlashSale.Shared.Behaviors;
+
+namespace TicketFlashSale.API.Extensions;
+
+public static class PipelineExtensions
+{
+    public static IServiceCollection AddApplicationPipelines(this IServiceCollection services)
+    {
+        services.AddMediatR(cfg =>
+        {
+            cfg.RegisterServicesFromAssemblies(
+                typeof(PipelineExtensions).Assembly,
+                typeof(TicketFlashSale.Shared.Primitives.IIntegrationEvent).Assembly
+            );
+            cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        });
+
+        services.AddMassTransit(x =>
+        {
+            x.UsingInMemory((context, cfg) =>
+            {
+                cfg.ConfigureEndpoints(context);
+            });
+        });
+
+        return services;
+    }
+}
