@@ -1,0 +1,199 @@
+using System.Security.Claims;
+using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using NSubstitute;
+using TicketFlashSale.API.Services;
+using TicketFlashSale.Shared.Exceptions;
+using TicketFlashSale.Shared.Pagination;
+using TicketFlashSale.Shared.Primitives;
+using Xunit;
+
+namespace TicketFlashSale.UnitTests;
+
+public class SharedTests
+{
+    private sealed class TestEntity : Entity<Guid>
+    {
+        public TestEntity(Guid id)
+        {
+            Id = id;
+        }
+    }
+
+    private sealed class VersionedTestEntity : Entity<Guid>, IVersionedEntity
+    {
+        public VersionedTestEntity(Guid id, uint version)
+        {
+            Id = id;
+            Version = version;
+        }
+
+        public uint Version { get; }
+    }
+
+    [Fact]
+    public void VersionedEntity_ShouldImplementIVersionedEntity()
+    {
+        var id = Guid.NewGuid();
+        var entity = new VersionedTestEntity(id, 1);
+
+        entity.Should().BeAssignableTo<IVersionedEntity>();
+        entity.Version.Should().Be(1);
+    }
+
+    [Fact]
+    public void Entity_ShouldImplementIEntityAndProvideId()
+    {
+        var id = Guid.NewGuid();
+        var entity = new TestEntity(id);
+
+        entity.Should().BeAssignableTo<IEntity>();
+        entity.Should().BeAssignableTo<IEntity<Guid>>();
+        entity.Id.Should().Be(id);
+    }
+
+    [Fact]
+    public void NotFoundException_ShouldSetMessageAndCodeCorrectly()
+    {
+        const string message = "Event not found";
+        var exception = new NotFoundException(message);
+
+        exception.Message.Should().Be(message);
+        exception.Code.Should().Be("NOT_FOUND");
+
+        var customException = new NotFoundException("EVENT_NOT_FOUND", message);
+        customException.Code.Should().Be("EVENT_NOT_FOUND");
+    }
+
+    [Fact]
+    public void ConflictException_ShouldSetMessageAndCodeCorrectly()
+    {
+        const string message = "Seat is already held";
+        var exception = new ConflictException(message);
+
+        exception.Message.Should().Be(message);
+        exception.Code.Should().Be("CONFLICT");
+
+        var customException = new ConflictException("SEAT_ALREADY_HELD", message);
+        customException.Code.Should().Be("SEAT_ALREADY_HELD");
+    }
+
+    [Fact]
+    public void BusinessRuleException_ShouldSetMessageAndCodeCorrectly()
+    {
+        const string message = "Maximum 4 tickets allowed per user";
+        var exception = new BusinessRuleException("MAX_TICKETS_EXCEEDED", message);
+
+        exception.Message.Should().Be(message);
+        exception.Code.Should().Be("MAX_TICKETS_EXCEEDED");
+    }
+
+    [Fact]
+    public void ForbiddenException_ShouldSetDefaultMessageAndCode()
+    {
+        var exception = new ForbiddenException();
+
+        exception.Message.Should().Be("You do not have permission to access this resource.");
+        exception.Code.Should().Be("FORBIDDEN");
+    }
+
+    [Fact]
+    public void ValidationException_ShouldStoreErrorsDictionaryAndCode()
+    {
+        var errors = new Dictionary<string, string[]>
+        {
+            { "Seats", ["Seats cannot be empty"] }
+        };
+
+        var exception = new ValidationException(errors);
+
+        exception.Code.Should().Be("VALIDATION_FAILED");
+        exception.Errors.Should().ContainKey("Seats");
+        exception.Errors["Seats"].Should().Contain("Seats cannot be empty");
+    }
+
+    [Fact]
+    public void PaginationParams_ShouldClampValuesProperly()
+    {
+        var defaultParams = new PaginationParams();
+        defaultParams.PageNumber.Should().Be(1);
+        defaultParams.PageSize.Should().Be(20);
+
+        var clampedParams = new PaginationParams
+        {
+            PageNumber = -5,
+            PageSize = 999
+        };
+
+        clampedParams.PageNumber.Should().Be(1);
+        clampedParams.PageSize.Should().Be(100);
+
+        var minPageSizeParams = new PaginationParams
+        {
+            PageSize = -10
+        };
+
+        minPageSizeParams.PageSize.Should().Be(20);
+    }
+
+    [Fact]
+    public void PagedResult_ShouldCalculatePagesCorrectly()
+    {
+        var items = new List<string> { "item1", "item2" };
+        var pagedResult = new PagedResult<string>(items, 1, 2, 5);
+
+        pagedResult.TotalPages.Should().Be(3);
+        pagedResult.HasPreviousPage.Should().BeFalse();
+        pagedResult.HasNextPage.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PaginationExtensions_ToPagedResult_ShouldPaginateList()
+    {
+        var items = Enumerable.Range(1, 50).ToList();
+        var pagination = new PaginationParams { PageNumber = 2, PageSize = 10 };
+
+        var result = items.ToPagedResult(pagination);
+
+        result.Items.Should().HaveCount(10);
+        result.Items[0].Should().Be(11);
+        result.Items[^1].Should().Be(20);
+        result.TotalCount.Should().Be(50);
+        result.TotalPages.Should().Be(5);
+        result.HasPreviousPage.Should().BeTrue();
+        result.HasNextPage.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ExecutionContextAccessor_ShouldResolveAuthenticatedUser()
+    {
+        var expectedUserId = Guid.NewGuid();
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, expectedUserId.ToString())
+        };
+        var identity = new ClaimsIdentity(claims, "TestAuth");
+        var principal = new ClaimsPrincipal(identity);
+
+        var httpContext = new DefaultHttpContext { User = principal };
+        var httpContextAccessor = Substitute.For<IHttpContextAccessor>();
+        httpContextAccessor.HttpContext.Returns(httpContext);
+
+        var accessor = new ExecutionContextAccessor(httpContextAccessor);
+
+        accessor.IsAuthenticated.Should().BeTrue();
+        accessor.UserId.Should().Be(expectedUserId);
+    }
+
+    [Fact]
+    public void ExecutionContextAccessor_ShouldReturnEmpty_WhenUnauthenticated()
+    {
+        var httpContextAccessor = Substitute.For<IHttpContextAccessor>();
+        httpContextAccessor.HttpContext.Returns(new DefaultHttpContext());
+
+        var accessor = new ExecutionContextAccessor(httpContextAccessor);
+
+        accessor.IsAuthenticated.Should().BeFalse();
+        accessor.UserId.Should().Be(Guid.Empty);
+    }
+}
