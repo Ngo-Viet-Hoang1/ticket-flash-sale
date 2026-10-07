@@ -1,12 +1,15 @@
 namespace TicketFlashSale.Shared.Primitives;
 
+/// <summary>
+/// Aggregate root base class encapsulating transactional boundary and managing in-process domain events.
+/// </summary>
 public abstract class AggregateRoot<TId> : Entity<TId> where TId : notnull
 {
-    private readonly List<IIntegrationEvent> _events = [];
+    private readonly List<IDomainEvent> _domainEvents = [];
 
-    public IReadOnlyCollection<IIntegrationEvent> DomainEvents => _events.AsReadOnly();
+    public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
 
-    protected void RaiseDomainEvent(IIntegrationEvent domainEvent) => _events.Add(domainEvent);
+    protected void AddDomainEvent(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
 
-    public void ClearDomainEvents() => _events.Clear();
+    public void ClearDomainEvents() => _domainEvents.Clear();
 }

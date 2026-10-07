@@ -12,6 +12,23 @@ namespace TicketFlashSale.UnitTests;
 
 public class SharedTests
 {
+    private sealed record TestDomainEvent(Guid EventId) : IDomainEvent;
+
+    private sealed class TestAggregateRoot : AggregateRoot<Guid>
+    {
+        public TestAggregateRoot(Guid id)
+        {
+            Id = id;
+        }
+
+        public void DoSomething()
+        {
+            AddDomainEvent(new TestDomainEvent(Id));
+        }
+    }
+
+    private sealed record TestMoney(decimal Amount, string Currency) : ValueObject;
+
     private sealed class TestEntity : Entity<Guid>
     {
         public TestEntity(Guid id)
@@ -50,6 +67,49 @@ public class SharedTests
         entity.Should().BeAssignableTo<IEntity>();
         entity.Should().BeAssignableTo<IEntity<Guid>>();
         entity.Id.Should().Be(id);
+    }
+
+    [Fact]
+    public void Entity_ShouldInitializeCreatedAtAndSupportUpdatedAt()
+    {
+        var id = Guid.NewGuid();
+        var entity = new TestEntity(id);
+
+        entity.CreatedAt.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
+        entity.UpdatedAt.Should().BeNull();
+
+        var updateTime = DateTimeOffset.UtcNow.AddMinutes(5);
+        entity.SetUpdatedAt(updateTime);
+        entity.UpdatedAt.Should().Be(updateTime);
+    }
+
+    [Fact]
+    public void AggregateRoot_ShouldManageDomainEventsCorrectly()
+    {
+        var id = Guid.NewGuid();
+        var aggregate = new TestAggregateRoot(id);
+
+        aggregate.DomainEvents.Should().BeEmpty();
+
+        aggregate.DoSomething();
+        aggregate.DomainEvents.Should().HaveCount(1);
+        aggregate.DomainEvents.First().Should().BeOfType<TestDomainEvent>();
+
+        aggregate.ClearDomainEvents();
+        aggregate.DomainEvents.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ValueObject_ShouldSupportStructuralEquality()
+    {
+        var m1 = new TestMoney(100_000m, "VND");
+        var m2 = new TestMoney(100_000m, "VND");
+        var m3 = new TestMoney(200_000m, "VND");
+
+        (m1 == m2).Should().BeTrue();
+        m1.Equals(m2).Should().BeTrue();
+        (m1 != m3).Should().BeTrue();
+        m1.GetHashCode().Should().Be(m2.GetHashCode());
     }
 
     [Fact]
