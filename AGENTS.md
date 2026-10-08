@@ -19,7 +19,7 @@
 - **Mapping:** **Riok.Mapperly** source generators (compile-time, zero reflection).
 - **Auth:** **ASP.NET Core Identity** + JWT Bearer tokens.
 - **Messaging:** MassTransit 8.x — V0: InMemory transport | V1: RabbitMQ transport.
-- **Frontend:** Next.js 15 LTS (TypeScript) in a separate repository.
+- **Frontend:** Next.js 16 (App Router, React 19, TypeScript) in `frontend/` — see [frontend/AGENTS.md](frontend/AGENTS.md) for frontend conventions.
 
 ---
 
@@ -214,11 +214,11 @@ return Ok(new { success = true, data = dto }); // FORBIDDEN
 - Use **Primary Constructors** for dependency injection.
 - Use **Riok.Mapperly** source generators for mapping.
 - Keep module implementations `internal`, expose only `public` contracts and extension methods.
-- Run `dotnet build` and `dotnet test` before finishing.
+- Run `dotnet build` and `dotnet test` before finishing backend changes; run `pnpm --prefix frontend run lint` and `pnpm --prefix frontend run build` before finishing frontend changes.
 
 ### ⚠️ ASK FIRST
 
-- Adding new NuGet packages outside `Directory.Packages.props`.
+- Adding new NuGet packages outside `Directory.Packages.props` or new npm dependencies in `frontend/package.json`.
 - Altering database schema or table migrations.
 - Changing API contracts or route signatures.
 
