@@ -23,7 +23,7 @@ import { loginSchema, type LoginFormValues } from "../schemas/authSchemas";
 const IS_DEV = process.env.NODE_ENV === "development";
 
 const DEV_ACCOUNTS = [
-  { label: "Fan (USER)", email: "fan.vanly@tfs.vn", password: "Pass@12345" },
+  { label: "Fan (USER)", email: "fan.starsea@tfs.vn", password: "Pass@12345" },
   { label: "Organizer (ORGANIZER)", email: "organizer@tfs.vn", password: "Pass@12345" },
 ] as const;
 
@@ -87,7 +87,7 @@ export function LoginForm() {
                       {...field}
                       type="email"
                       autoComplete="email"
-                      placeholder="fan.vanly@tfs.vn"
+                      placeholder="fan.starsea@tfs.vn"
                       disabled={isPending}
                       className="h-11"
                     />

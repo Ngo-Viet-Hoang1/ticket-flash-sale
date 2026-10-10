@@ -26,7 +26,7 @@ internal sealed class IdentityDataSeeder(
             }
         }
 
-        await EnsureSeedUserAsync("fan.vanly@tfs.vn", "Van Ly Supporter", "Pass@12345", IdentityRoles.User, ct);
+        await EnsureSeedUserAsync("fan.starsea@tfs.vn", "Chaotic Star Sea Supporter", "Pass@12345", IdentityRoles.User, ct);
         await EnsureSeedUserAsync("organizer@tfs.vn", "Event Organizer", "Pass@12345", IdentityRoles.Organizer, ct);
         await EnsureSeedUserAsync("admin@tfs.vn", "System Administrator", "Pass@12345", IdentityRoles.Admin, ct);
     }

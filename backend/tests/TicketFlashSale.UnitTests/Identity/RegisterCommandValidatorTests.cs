@@ -9,7 +9,7 @@ public class RegisterCommandValidatorTests
     [Fact]
     public void Validate_ValidCommand_ShouldPass()
     {
-        var command = new RegisterCommand("fan.vanly@tfs.vn", "Pass@12345", "Alex Mercer");
+        var command = new RegisterCommand("fan.starsea@tfs.vn", "Pass@12345", "Alex Mercer");
 
         var result = _validator.Validate(command);
 

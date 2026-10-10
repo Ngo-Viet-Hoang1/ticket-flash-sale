@@ -9,7 +9,7 @@ public class LoginCommandValidatorTests
     [Fact]
     public void Validate_ValidCredentials_ShouldPass()
     {
-        var result = _validator.Validate(new LoginCommand("fan.vanly@tfs.vn", "Pass@12345"));
+        var result = _validator.Validate(new LoginCommand("fan.starsea@tfs.vn", "Pass@12345"));
 
         result.IsValid.Should().BeTrue();
     }
@@ -17,7 +17,7 @@ public class LoginCommandValidatorTests
     [Theory]
     [InlineData("", "Pass@12345", nameof(LoginCommand.Email))]
     [InlineData("not-an-email", "Pass@12345", nameof(LoginCommand.Email))]
-    [InlineData("fan.vanly@tfs.vn", "", nameof(LoginCommand.Password))]
+    [InlineData("fan.starsea@tfs.vn", "", nameof(LoginCommand.Password))]
     public void Validate_InvalidLoginFields_ShouldFail(string email, string password, string expectedProperty)
     {
         var result = _validator.Validate(new LoginCommand(email, password));
