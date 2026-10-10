@@ -1,12 +1,16 @@
 using System.Security.Claims;
 using FluentAssertions;
+using FluentValidation;
 using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using TicketFlashSale.API.Services;
+using TicketFlashSale.Shared.Behaviors;
 using TicketFlashSale.Shared.Exceptions;
 using TicketFlashSale.Shared.Pagination;
+using TicketFlashSale.Shared.Persistence.ValueGenerators;
 using TicketFlashSale.Shared.Primitives;
 using Xunit;
+using ValidationException = TicketFlashSale.Shared.Exceptions.ValidationException;
 
 namespace TicketFlashSale.UnitTests;
 
@@ -255,5 +259,43 @@ public class SharedTests
 
         accessor.IsAuthenticated.Should().BeFalse();
         accessor.UserId.Should().Be(Guid.Empty);
+    }
+
+    private sealed record SampleValidationRequest(string FullName, string Email);
+
+    private sealed class SampleValidationRequestValidator : AbstractValidator<SampleValidationRequest>
+    {
+        public SampleValidationRequestValidator()
+        {
+            RuleFor(x => x.FullName).NotEmpty();
+            RuleFor(x => x.Email).NotEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task ValidationBehavior_ShouldNormalizePropertyKeysToCamelCase()
+    {
+        ValidationBehavior<SampleValidationRequest, string> behavior = new([new SampleValidationRequestValidator()]);
+
+        Func<Task<string>> act = () => behavior.Handle(
+            new SampleValidationRequest(string.Empty, string.Empty),
+            () => Task.FromResult("ok"),
+            CancellationToken.None);
+
+        ValidationException exception = (await act.Should().ThrowAsync<ValidationException>()).Which;
+        exception.Errors.Keys.Should().BeEquivalentTo(["fullName", "email"]);
+    }
+
+    [Fact]
+    public void GuidV7ValueGenerator_ShouldGenerateVersion7TimeOrderedGuids()
+    {
+        GuidV7ValueGenerator generator = new();
+
+        Guid first = generator.Next(null!);
+        Guid second = generator.Next(null!);
+
+        first.Version.Should().Be(7);
+        second.Version.Should().Be(7);
+        second.Should().NotBe(first);
     }
 }

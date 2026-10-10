@@ -77,6 +77,14 @@ public sealed class GlobalExceptionHandler(
                 problemDetails.Extensions["code"] = forbiddenEx.Code;
                 break;
 
+            case UnauthorizedException unauthorizedEx:
+                problemDetails.Status = StatusCodes.Status401Unauthorized;
+                problemDetails.Title = "Unauthorized";
+                problemDetails.Type = "https://tools.ietf.org/html/rfc7235#section-3.1";
+                problemDetails.Detail = unauthorizedEx.Message;
+                problemDetails.Extensions["code"] = unauthorizedEx.Code;
+                break;
+
             default:
                 problemDetails.Status = StatusCodes.Status500InternalServerError;
                 problemDetails.Title = "Internal Server Error";
@@ -116,6 +124,8 @@ public sealed class GlobalExceptionHandler(
 
         problemDetails.Extensions["traceId"] = traceId;
         problemDetails.Extensions["timestamp"] = timeProvider.GetUtcNow();
+
+        httpContext.Response.StatusCode = statusCode;
 
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {

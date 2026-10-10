@@ -16,13 +16,14 @@ public class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TReq
         if (!validators.Any())
             return await next();
 
-        var context = new ValidationContext<TRequest>(request);
-        var validationResults = await Task.WhenAll(validators.Select(v => v.ValidateAsync(context, cancellationToken)));
+        ValidationContext<TRequest> context = new(request);
+        FluentValidation.Results.ValidationResult[] validationResults =
+            await Task.WhenAll(validators.Select(v => v.ValidateAsync(context, cancellationToken)));
 
-        var failures = validationResults
+        Dictionary<string, string[]> failures = validationResults
             .SelectMany(r => r.Errors)
             .Where(f => f is not null)
-            .GroupBy(f => f.PropertyName, f => f.ErrorMessage)
+            .GroupBy(f => ToCamelCasePath(f.PropertyName), f => f.ErrorMessage)
             .ToDictionary(g => g.Key, g => g.ToArray());
 
         if (failures.Count > 0)
@@ -30,4 +31,25 @@ public class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TReq
 
         return await next();
     }
+
+    private static string ToCamelCasePath(string propertyName)
+    {
+        if (string.IsNullOrEmpty(propertyName))
+            return propertyName;
+
+        string[] segments = propertyName.Split('.');
+        for (int i = 0; i < segments.Length; i++)
+        {
+            string segment = segments[i];
+            if (segment.Length == 0)
+                continue;
+
+            segments[i] = char.IsUpper(segment[0])
+                ? $"{char.ToLowerInvariant(segment[0])}{segment[1..]}"
+                : segment;
+        }
+
+        return string.Join('.', segments);
+    }
 }
+
