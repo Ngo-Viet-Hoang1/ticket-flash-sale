@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TicketFlashSale.API\TicketFlashSale.API.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\TicketFlashSale.Modules.Identity\TicketFlashSale.Modules.Identity.csproj" />
   </ItemGroup>
 
   <ItemGroup>

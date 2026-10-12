@@ -17,7 +17,7 @@ public static class AuthenticationExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var jwtSecretKey = configuration["Jwt:SecretKey"];
+        string? jwtSecretKey = configuration["Jwt:SecretKey"];
         if (string.IsNullOrWhiteSpace(jwtSecretKey) || Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
         {
             throw new InvalidOperationException(
@@ -25,13 +25,13 @@ public static class AuthenticationExtensions
                 "Configure a secure 'Jwt:SecretKey' in appsettings or environment variables.");
         }
 
-        var jwtIssuer = configuration["Jwt:Issuer"];
+        string? jwtIssuer = configuration["Jwt:Issuer"];
         if (string.IsNullOrWhiteSpace(jwtIssuer))
         {
             throw new InvalidOperationException("JWT Issuer is not configured. Specify 'Jwt:Issuer'.");
         }
 
-        var jwtAudience = configuration["Jwt:Audience"];
+        string? jwtAudience = configuration["Jwt:Audience"];
         if (string.IsNullOrWhiteSpace(jwtAudience))
         {
             throw new InvalidOperationException("JWT Audience is not configured. Specify 'Jwt:Audience'.");
@@ -44,6 +44,8 @@ public static class AuthenticationExtensions
         })
         .AddJwtBearer(options =>
         {
+            // Disable legacy Microsoft SOAP/XML URI claim remapping so 'sub', 'name', and 'role' stay 1:1 with the JWT payload.
+            options.MapInboundClaims = false;
             options.RequireHttpsMetadata = false;
             options.SaveToken = true;
             options.TokenValidationParameters = new TokenValidationParameters
@@ -55,9 +57,37 @@ public static class AuthenticationExtensions
                 ValidateAudience = true,
                 ValidAudience = jwtAudience,
                 ValidateLifetime = true,
-                ClockSkew = TimeSpan.Zero
+                ClockSkew = TimeSpan.Zero,
+                NameClaimType = "name",
+                RoleClaimType = "role"
             };
         });
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<TimeProvider>((options, timeProvider) =>
+            {
+                options.TimeProvider = timeProvider;
+                options.TokenValidationParameters.LifetimeValidator = (notBefore, expires, _, parameters) =>
+                {
+                    DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
+                    if (parameters.RequireExpirationTime && !expires.HasValue)
+                    {
+                        return false;
+                    }
+
+                    if (expires.HasValue && utcNow >= expires.Value.Add(parameters.ClockSkew))
+                    {
+                        return false;
+                    }
+
+                    if (notBefore.HasValue && utcNow < notBefore.Value.Subtract(parameters.ClockSkew))
+                    {
+                        return false;
+                    }
+
+                    return true;
+                };
+            });
 
         services.AddAuthorization();
 

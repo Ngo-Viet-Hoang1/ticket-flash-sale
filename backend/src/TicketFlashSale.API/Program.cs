@@ -1,37 +1,41 @@
 using Scalar.AspNetCore;
 using TicketFlashSale.API.Extensions;
+using TicketFlashSale.Modules.Identity;
 
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // API Presentation & Cross-Cutting Infrastructure
 builder.Services.AddApiPresentation();
 builder.Services.AddApiInfrastructure(builder.Environment);
 builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
+builder.Services.AddApiRateLimiting(builder.Configuration);
 builder.Services.AddApiDocumentation();
 
 // MediatR & MassTransit
 builder.Services.AddApplicationPipelines();
 
 // Module Registrations (Modular Monolith)
-// builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration);
 // builder.Services.AddEventsModule(builder.Configuration);
 // builder.Services.AddReservationsModule(builder.Configuration);
 // builder.Services.AddOrdersModule(builder.Configuration);
 // builder.Services.AddPaymentsModule(builder.Configuration);
 // builder.Services.AddTicketsModule(builder.Configuration);
 
-var app = builder.Build();
+WebApplication app = builder.Build();
+
+await app.UseIdentityDevelopmentSetupAsync();
 
 // Correlation ID Tracking 
 app.Use(async (context, next) =>
 {
     const string headerName = "X-Correlation-ID";
-    var correlationId = context.Request.Headers[headerName].FirstOrDefault();
+    string? correlationId = context.Request.Headers[headerName].FirstOrDefault();
 
     if (string.IsNullOrWhiteSpace(correlationId))
     {
-        correlationId = Guid.NewGuid().ToString();
+        correlationId = Guid.CreateVersion7().ToString();
     }
 
     context.TraceIdentifier = correlationId;
@@ -64,9 +68,12 @@ app.UseCors(CorsExtensions.FrontendCorsPolicy);
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHealthChecks("/healthz/live");
 app.MapHealthChecks("/healthz/ready");
 
 app.Run();
+
+public partial class Program;
