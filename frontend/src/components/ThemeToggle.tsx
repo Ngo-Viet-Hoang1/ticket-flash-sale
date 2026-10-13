@@ -3,11 +3,12 @@
 import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 
 const emptySubscribe = () => () => {};
 
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   const mounted = React.useSyncExternalStore(
     emptySubscribe,
@@ -20,7 +21,10 @@ export function ThemeToggle() {
       <Button
         variant="ghost"
         size="icon"
-        className="h-9 w-9 rounded-lg border border-border text-muted-foreground hover:text-foreground"
+        className={cn(
+          "h-9 w-9 rounded-md border border-border text-muted-foreground hover:text-foreground",
+          className
+        )}
         aria-label="Toggle theme"
       >
         <Sun className="h-4 w-4" />
@@ -34,15 +38,18 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      className="h-9 w-9 rounded-lg border border-border cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted"
+      className={cn(
+        "h-9 w-9 rounded-md border border-border cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted",
+        className
+      )}
       onClick={() => setTheme(isDark ? "light" : "dark")}
       title={isDark ? "Light mode" : "Dark mode"}
       aria-label="Toggle theme"
     >
       {isDark ? (
-        <Sun className="h-4 w-4 text-amber-400 transition-transform duration-200 hover:rotate-45" />
+        <Sun className="h-4 w-4 text-amber-400" />
       ) : (
-        <Moon className="h-4 w-4 text-slate-700 transition-transform duration-200 hover:-rotate-15" />
+        <Moon className="h-4 w-4" />
       )}
     </Button>
   );
