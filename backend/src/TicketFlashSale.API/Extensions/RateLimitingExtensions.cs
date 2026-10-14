@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace TicketFlashSale.API.Extensions;
 
-/// <summary>
-/// Configures sliding window rate limiting policies and RFC 7807 ProblemDetails 429 rejections.
-/// </summary>
 public static class RateLimitingExtensions
 {
     public const string AuthPolicyName = "auth-sliding";

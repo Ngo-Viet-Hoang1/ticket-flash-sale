@@ -15,9 +15,11 @@ export const initAuthInterceptors = () => {
 
   registerTokenGetter(() => useAuthStore.getState().accessToken);
 
+  // NOTE (Scaling / Multi-Tab Tradeoff):
+  // Keeping refresh single-flight simple for now; add Web Locks (`navigator.locks`)
+  // and `BroadcastChannel` later if concurrent multi-tab token races appear.
   registerTokenRefreshHandler(async () => {
     try {
-      // Calls backend refresh endpoint via HttpOnly cookie
       const res = await api.post<AuthResponse>('/v1/auth/refresh', undefined, {
         _skipAuthRefresh: true,
       });
