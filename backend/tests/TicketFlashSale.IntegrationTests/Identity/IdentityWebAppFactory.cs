@@ -8,6 +8,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 using TicketFlashSale.Modules.Identity;
 using TicketFlashSale.Modules.Identity.Data.Entities;
+using TicketFlashSale.Modules.Identity.Features.Common;
+using TicketFlashSale.Modules.Identity.Services;
+using TicketFlashSale.Shared.Exceptions;
 
 namespace TicketFlashSale.IntegrationTests.Identity;
 
@@ -38,6 +41,9 @@ public class IdentityWebAppFactory : WebApplicationFactory<Program>, IAsyncLifet
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(_timeProvider);
+
+            services.RemoveAll<IGoogleTokenValidator>();
+            services.AddSingleton<IGoogleTokenValidator, TestGoogleTokenValidator>();
         });
     }
 
@@ -138,4 +144,47 @@ public class IdentityWebAppFactory : WebApplicationFactory<Program>, IAsyncLifet
 public sealed class AuthRateLimitWebAppFactory : IdentityWebAppFactory
 {
     protected override int AuthPermitLimit => 3;
+}
+
+internal sealed class TestGoogleTokenValidator : IGoogleTokenValidator
+{
+    public const string ValidTokenNewUser = "test-token-new-user";
+    public const string ValidTokenExistingUser = "test-token-existing-user";
+    public const string UnverifiedEmailToken = "test-token-unverified-email";
+    public const string SuspendedUserToken = "test-token-suspended-user";
+    public const string InvalidToken = "test-token-invalid";
+
+    public Task<GoogleUserPayload> ValidateAsync(string idToken, CancellationToken ct = default)
+    {
+        return idToken switch
+        {
+            ValidTokenNewUser => Task.FromResult(new GoogleUserPayload(
+                Subject: "google-sub-new-user-001",
+                Email: "google.newuser@tfs.vn",
+                EmailVerified: true,
+                Name: "Google New User")),
+
+            ValidTokenExistingUser => Task.FromResult(new GoogleUserPayload(
+                Subject: "google-sub-existing-user-002",
+                Email: "existing.user@tfs.vn",
+                EmailVerified: true,
+                Name: "Google Existing User")),
+
+            UnverifiedEmailToken => Task.FromResult(new GoogleUserPayload(
+                Subject: "google-sub-unverified-003",
+                Email: "unverified@tfs.vn",
+                EmailVerified: false,
+                Name: "Google Unverified User")),
+
+            SuspendedUserToken => Task.FromResult(new GoogleUserPayload(
+                Subject: "google-sub-suspended-004",
+                Email: "suspended.google@tfs.vn",
+                EmailVerified: true,
+                Name: "Google Suspended User")),
+
+            _ => throw new UnauthorizedException(
+                IdentityErrorCodes.InvalidCredentials,
+                "Google ID token is invalid, expired, or was not issued for this application.")
+        };
+    }
 }

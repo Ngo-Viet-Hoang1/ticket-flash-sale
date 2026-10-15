@@ -28,6 +28,7 @@ public static class IdentityModule
         }
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
 
         services.AddDbContext<IdentityDbContext>(options =>
             options
@@ -62,6 +63,7 @@ public static class IdentityModule
         services.AddValidatorsFromAssembly(typeof(IdentityModule).Assembly, includeInternalTypes: true);
 
         services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
         services.AddScoped<IdentityDataSeeder>();
 
         return services;

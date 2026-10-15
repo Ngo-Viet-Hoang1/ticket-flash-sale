@@ -13,6 +13,11 @@ internal static class IdentityRoles
     public static readonly string[] AdminPortalRoles = [Admin];
 }
 
+internal static class IdentityProviders
+{
+    public const string Google = "Google";
+}
+
 internal static class IdentityErrorCodes
 {
     public const string DuplicateEmail = "User.DuplicateEmail";
@@ -23,6 +28,7 @@ internal static class IdentityErrorCodes
     public const string RefreshTokenReused = "Auth.RefreshTokenReused";
     public const string UserNotFound = "User.NotFound";
     public const string RegistrationFailed = "User.RegistrationFailed";
+    public const string GoogleUnverifiedEmail = "Auth.GoogleUnverifiedEmail";
 }
 
 internal static class IdentityValidationRules

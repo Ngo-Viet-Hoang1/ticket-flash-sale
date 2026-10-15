@@ -6,6 +6,7 @@ using TicketFlashSale.API.Extensions;
 using TicketFlashSale.API.Services;
 using TicketFlashSale.Modules.Identity.Contracts;
 using TicketFlashSale.Modules.Identity.Features.GetMe;
+using TicketFlashSale.Modules.Identity.Features.GoogleLogin;
 using TicketFlashSale.Modules.Identity.Features.Login;
 using TicketFlashSale.Modules.Identity.Features.Logout;
 using TicketFlashSale.Modules.Identity.Features.Refresh;
@@ -23,6 +24,7 @@ public sealed class AuthController(
 {
     public sealed record RegisterRequest(string Email, string Password, string FullName);
     public sealed record LoginRequest(string Email, string Password);
+    public sealed record GoogleLoginRequest(string IdToken);
 
     [HttpPost("register")]
     [AllowAnonymous]
@@ -42,6 +44,17 @@ public sealed class AuthController(
     {
         AuthSessionResult result = await sender.Send(
             new LoginCommand(request.Email, request.Password, LoginPortal.Public), ct);
+        cookieService.SetRefreshTokenCookie(Request, Response, result.RefreshToken, result.RefreshTokenExpiresAt);
+        return Ok(result.Response);
+    }
+
+    [HttpPost("google")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingExtensions.AuthPolicyName)]
+    [ProducesResponseType<AuthResponseDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request, CancellationToken ct)
+    {
+        AuthSessionResult result = await sender.Send(new GoogleLoginCommand(request.IdToken), ct);
         cookieService.SetRefreshTokenCookie(Request, Response, result.RefreshToken, result.RefreshTokenExpiresAt);
         return Ok(result.Response);
     }
