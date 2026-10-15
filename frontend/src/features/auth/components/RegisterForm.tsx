@@ -17,6 +17,7 @@ import {
 } from "@/shared/ui/form";
 import { Input } from "@/shared/ui/input";
 import { PasswordInput } from "@/shared/ui/password-input";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useRegisterMutation } from "../model/useAuthMutations";
 import { registerSchema, type RegisterFormValues } from "../schemas/authSchemas";
 
@@ -24,6 +25,10 @@ export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectParam = searchParams.get("redirect");
+  const nextUrl =
+    redirectParam?.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : "/";
 
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -157,6 +162,17 @@ export function RegisterForm() {
             </Button>
           </form>
         </Form>
+
+        <div className="relative my-4">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+          </div>
+        </div>
+
+        <GoogleSignInButton text="signup_with" onSuccess={() => router.push(nextUrl)} />
       </CardContent>
 
       <CardFooter className="flex flex-col gap-2 border-t border-border pt-4 text-center text-sm text-muted-foreground">

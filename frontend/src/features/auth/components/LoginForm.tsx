@@ -17,6 +17,7 @@ import {
 } from "@/shared/ui/form";
 import { Input } from "@/shared/ui/input";
 import { PasswordInput } from "@/shared/ui/password-input";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 import { useLoginMutation } from "../model/useAuthMutations";
 import { loginSchema, type LoginFormValues } from "../schemas/authSchemas";
 
@@ -129,6 +130,17 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
+
+        <div className="relative my-4">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-border" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+          </div>
+        </div>
+
+        <GoogleSignInButton text="signin_with" onSuccess={() => router.push(nextUrl)} />
 
         {IS_DEV && (
           <div className="space-y-2 border-t border-border pt-4">

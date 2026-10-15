@@ -36,6 +36,23 @@ export function useLoginMutation(options?: MutationCallbacks<UserProfile>) {
   });
 }
 
+export function useGoogleLoginMutation(options?: MutationCallbacks<UserProfile>) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (idToken: string) => authApi.googleLogin(idToken),
+    onSuccess: (session: AuthResponse) => {
+      useAuthStore.getState().setAuth(session.user, session.accessToken);
+      queryClient.setQueryData(authKeys.currentUser(), session.user);
+      toast.success(`Welcome back, ${session.user.fullName}!`);
+      options?.onSuccess?.(session.user);
+    },
+    onError: (error) => {
+      options?.onError?.(error);
+    },
+  });
+}
+
 export function useAdminLoginMutation(options?: MutationCallbacks<UserProfile>) {
   const queryClient = useQueryClient();
 

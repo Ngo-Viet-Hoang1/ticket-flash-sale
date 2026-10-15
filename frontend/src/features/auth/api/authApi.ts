@@ -12,6 +12,9 @@ export const authApi = {
   login: (payload: LoginRequest) =>
     api.post<AuthResponse>("/v1/auth/login", payload, { _skipAuthRefresh: true }),
 
+  googleLogin: (idToken: string) =>
+    api.post<AuthResponse>("/v1/auth/google", { idToken }, { _skipAuthRefresh: true }),
+
   adminLogin: (payload: LoginRequest) =>
     api.post<AuthResponse>("/v1/auth/admin/login", payload, { _skipAuthRefresh: true }),
 
