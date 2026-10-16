@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +31,8 @@ public static class EventsModule
                         EventsDbContext.Schema))
                 .UseSnakeCaseNamingConvention());
 
+        services.AddScoped<EventsDataSeeder>();
+
         return services;
     }
 
@@ -45,6 +48,17 @@ public static class EventsModule
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         EventsDbContext db = scope.ServiceProvider.GetRequiredService<EventsDbContext>();
         await db.Database.MigrateAsync(ct);
+
+        EventsDataSeeder seeder = scope.ServiceProvider.GetRequiredService<EventsDataSeeder>();
+        await seeder.SeedAsync(ct);
+
+        app.MapPost("/api/test/events/reset-flagship-inventory", async (EventsDataSeeder dataSeeder, CancellationToken token) =>
+        {
+            await dataSeeder.ResetFlagshipInventoryAsync(token);
+            return Results.Ok(new { message = "Flagship event inventory reset to Available successfully." });
+        })
+        .WithName("ResetFlagshipInventory")
+        .WithTags("Testing");
     }
 
     public static async Task MigrateEventsSchemaAsync(

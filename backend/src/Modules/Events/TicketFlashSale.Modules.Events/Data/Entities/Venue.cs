@@ -28,4 +28,10 @@ internal sealed class Venue : Entity<Guid>
         City = city;
         TotalCapacity = totalCapacity;
     }
+
+    public Venue(Guid id, string name, string address, string city, int totalCapacity)
+        : this(name, address, city, totalCapacity)
+    {
+        Id = id;
+    }
 }

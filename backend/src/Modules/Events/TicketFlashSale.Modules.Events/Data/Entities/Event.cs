@@ -56,6 +56,21 @@ internal sealed class Event : Entity<Guid>
         Status = EventStatus.Draft;
     }
 
+    public Event(
+        Guid id,
+        string title,
+        string description,
+        Guid venueId,
+        Guid organizerId,
+        DateTimeOffset eventDate,
+        DateTimeOffset saleStartAt,
+        DateTimeOffset saleEndAt,
+        string? bannerUrl = null)
+        : this(title, description, venueId, organizerId, eventDate, saleStartAt, saleEndAt, bannerUrl)
+    {
+        Id = id;
+    }
+
     public bool IsOnSale(DateTimeOffset utcNow) =>
         Status == EventStatus.OnSale && utcNow >= SaleStartAt && utcNow <= SaleEndAt;
 
@@ -70,8 +85,8 @@ internal sealed class Event : Entity<Guid>
 
     public void OpenSale()
     {
-        if (Status != EventStatus.Published && Status != EventStatus.Draft)
-            throw new InvalidOperationException($"Cannot open sale for event in status '{Status}'.");
+        if (Status != EventStatus.Published)
+            throw new InvalidOperationException($"Cannot open sale for event in status '{Status}'. Event must be Published first.");
 
         Status = EventStatus.OnSale;
         SetUpdatedAt(DateTimeOffset.UtcNow);
@@ -88,12 +103,18 @@ internal sealed class Event : Entity<Guid>
 
     public void End()
     {
+        if (Status != EventStatus.OnSale && Status != EventStatus.SoldOut)
+            throw new InvalidOperationException($"Cannot end event in status '{Status}'. Only OnSale or SoldOut events can end.");
+
         Status = EventStatus.Ended;
         SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void Cancel()
     {
+        if (Status == EventStatus.Ended || Status == EventStatus.Cancelled)
+            throw new InvalidOperationException($"Cannot cancel event in status '{Status}'.");
+
         Status = EventStatus.Cancelled;
         SetUpdatedAt(DateTimeOffset.UtcNow);
     }
