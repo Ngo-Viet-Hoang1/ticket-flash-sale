@@ -69,6 +69,14 @@ export interface PaginatedList<T> {
   hasNextPage: boolean;
 }
 
+export interface SliceList<T> {
+  items: T[];
+  pageNumber: number;
+  pageSize: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
 export interface MutationCallbacks<TData = void, TError = unknown> {
   onSuccess?: (data: TData) => void;
   onError?: (error: TError) => void;

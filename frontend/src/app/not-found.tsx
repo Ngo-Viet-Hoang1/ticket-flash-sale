@@ -18,11 +18,8 @@ export default function NotFound() {
         <Button asChild>
           <Link href="/">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Home
+            Back to Events
           </Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link href="/events">Browse Events</Link>
         </Button>
       </div>
     </div>

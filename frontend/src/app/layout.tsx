@@ -17,9 +17,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Chaotic Star Sea — Official Ticket Portal",
+  title: "Chaotic Star Sea Stadium — Official Tickets",
   description:
-    "Official online ticketing portal for Chaotic Star Sea (40,000 seats) — High-concurrency flash-sale engine with Atomic CAS seat locking and anti-scalping protection.",
+    "Official box office for Chaotic Star Sea National Stadium — browse upcoming concerts, matches, and festivals with interactive seat selection.",
 };
 
 export default function RootLayout({

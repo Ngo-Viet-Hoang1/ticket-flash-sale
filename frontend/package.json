@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "api:generate": "openapi-typescript http://localhost:5038/openapi/v1.json -o ./src/shared/api/schema.d.ts"
   },
   "dependencies": {

@@ -1,48 +1,49 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: hsl(216 24% 96%);
-  --foreground: hsl(216 45% 15%);
+  --background: hsl(210 25% 97%);
+  --foreground: hsl(222 47% 11%);
   --card: hsl(0 0% 100%);
-  --card-foreground: hsl(216 45% 15%);
+  --card-foreground: hsl(222 47% 11%);
   --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(216 45% 15%);
-  --primary: hsl(214 61% 36%);
+  --popover-foreground: hsl(222 47% 11%);
+  --primary: hsl(214 75% 42%);
   --primary-foreground: hsl(0 0% 100%);
-  --secondary: hsl(215 28% 93%);
-  --secondary-foreground: hsl(216 45% 15%);
-  --muted: hsl(215 22% 92%);
-  --muted-foreground: hsl(215 17% 42%);
-  --accent: hsl(215 32% 91%);
-  --accent-foreground: hsl(216 45% 15%);
+  --secondary: hsl(214 28% 93%);
+  --secondary-foreground: hsl(222 47% 11%);
+  --muted: hsl(214 24% 92%);
+  --muted-foreground: hsl(215 16% 38%);
+  --accent: hsl(214 32% 91%);
+  --accent-foreground: hsl(222 47% 11%);
   --destructive: hsl(0 72% 48%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(215 26% 87%);
-  --input: hsl(215 24% 83%);
-  --ring: hsl(214 61% 40%);
+  --border: hsl(214 24% 86%);
+  --input: hsl(214 22% 82%);
+  --ring: hsl(214 75% 42%);
   --radius: 0.5rem;
 }
 
 .dark {
-  --background: hsl(216 44% 11%);
-  --foreground: hsl(214 32% 95%);
-  --card: hsl(216 40% 15%);
-  --card-foreground: hsl(214 32% 95%);
-  --popover: hsl(216 40% 15%);
-  --popover-foreground: hsl(214 32% 95%);
-  --primary: hsl(214 68% 58%);
-  --primary-foreground: hsl(0 0% 100%);
-  --secondary: hsl(216 32% 21%);
-  --secondary-foreground: hsl(214 32% 95%);
-  --muted: hsl(216 32% 20%);
-  --muted-foreground: hsl(215 20% 70%);
-  --accent: hsl(216 32% 23%);
-  --accent-foreground: hsl(214 32% 95%);
-  --destructive: hsl(0 65% 48%);
+  --background: hsl(222 24% 14%);
+  --foreground: hsl(210 40% 98%);
+  --card: hsl(222 22% 19%);
+  --card-foreground: hsl(210 40% 98%);
+  --popover: hsl(222 22% 19%);
+  --popover-foreground: hsl(210 40% 98%);
+  --primary: hsl(210 92% 62%);
+  --primary-foreground: hsl(222 47% 11%);
+  --secondary: hsl(222 20% 25%);
+  --secondary-foreground: hsl(210 40% 98%);
+  --muted: hsl(222 20% 25%);
+  --muted-foreground: hsl(215 24% 80%);
+  --accent: hsl(222 20% 28%);
+  --accent-foreground: hsl(210 40% 98%);
+  --destructive: hsl(0 74% 58%);
   --destructive-foreground: hsl(0 0% 100%);
-  --border: hsl(216 30% 24%);
-  --input: hsl(216 30% 26%);
-  --ring: hsl(214 68% 58%);
+  --border: hsl(222 18% 30%);
+  --input: hsl(222 18% 32%);
+  --ring: hsl(210 92% 62%);
 }
 
 @theme inline {
@@ -73,4 +74,11 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+}
+
+body[data-scroll-locked] {
+  --removed-body-scroll-bar-size: 0px !important;
+  margin-right: 0 !important;
+  padding-right: 0 !important;
 }
