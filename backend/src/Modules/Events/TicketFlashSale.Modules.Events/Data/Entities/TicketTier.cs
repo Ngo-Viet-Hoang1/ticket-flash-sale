@@ -4,11 +4,11 @@ namespace TicketFlashSale.Modules.Events.Data.Entities;
 
 internal sealed class TicketTier : Entity<Guid>
 {
-    public Guid EventId { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string? ColorCode { get; set; }
-    public decimal Price { get; set; }
-    public string Currency { get; set; } = "VND";
+    public Guid EventId { get; private set; }
+    public string Name { get; private set; } = string.Empty;
+    public string? ColorCode { get; private set; }
+    public decimal Price { get; private set; }
+    public string Currency { get; private set; } = "USD";
 
     public Event Event { get; set; } = null!;
     public ICollection<EventSeat> EventSeats { get; set; } = [];
@@ -17,7 +17,7 @@ internal sealed class TicketTier : Entity<Guid>
     {
     }
 
-    public TicketTier(Guid eventId, string name, decimal price, string currency = "VND", string? colorCode = null)
+    public TicketTier(Guid eventId, string name, decimal price, string currency = "USD", string? colorCode = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(currency);

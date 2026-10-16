@@ -5,16 +5,16 @@ namespace TicketFlashSale.Modules.Events.Data.Entities;
 
 internal sealed class Event : Entity<Guid>
 {
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string? BannerUrl { get; set; }
-    public Guid VenueId { get; set; }
-    public Guid OrganizerId { get; set; }
-    public EventStatus Status { get; set; } = EventStatus.Draft;
-    public EventCategory Category { get; set; } = EventCategory.Concert;
-    public DateTimeOffset EventDate { get; set; }
-    public DateTimeOffset SaleStartAt { get; set; }
-    public DateTimeOffset SaleEndAt { get; set; }
+    public string Title { get; private set; } = string.Empty;
+    public string Description { get; private set; } = string.Empty;
+    public string? BannerUrl { get; private set; }
+    public Guid VenueId { get; private set; }
+    public Guid OrganizerId { get; private set; }
+    public EventStatus Status { get; private set; } = EventStatus.Draft;
+    public EventCategory Category { get; private set; } = EventCategory.Concert;
+    public DateTimeOffset EventDate { get; private set; }
+    public DateTimeOffset SaleStartAt { get; private set; }
+    public DateTimeOffset SaleEndAt { get; private set; }
 
     public Venue Venue { get; set; } = null!;
     public ICollection<TicketTier> TicketTiers { get; set; } = [];
@@ -76,8 +76,46 @@ internal sealed class Event : Entity<Guid>
         Id = id;
     }
 
+    public static EventStatus ResolveEffectiveStatus(
+        EventStatus persistedStatus,
+        DateTimeOffset utcNow,
+        DateTimeOffset saleStartAt,
+        DateTimeOffset saleEndAt,
+        DateTimeOffset eventDate)
+    {
+        if (persistedStatus is EventStatus.Draft or EventStatus.Cancelled or EventStatus.Ended)
+        {
+            return persistedStatus;
+        }
+
+        if (utcNow >= eventDate)
+        {
+            return EventStatus.Ended;
+        }
+
+        if (persistedStatus == EventStatus.SoldOut)
+        {
+            return EventStatus.SoldOut;
+        }
+
+        if (utcNow < saleStartAt)
+        {
+            return EventStatus.Published;
+        }
+
+        if (utcNow <= saleEndAt)
+        {
+            return EventStatus.OnSale;
+        }
+
+        return EventStatus.Ended;
+    }
+
+    public EventStatus GetEffectiveStatus(DateTimeOffset utcNow) =>
+        ResolveEffectiveStatus(Status, utcNow, SaleStartAt, SaleEndAt, EventDate);
+
     public bool IsOnSale(DateTimeOffset utcNow) =>
-        Status == EventStatus.OnSale && utcNow >= SaleStartAt && utcNow <= SaleEndAt;
+        GetEffectiveStatus(utcNow) == EventStatus.OnSale;
 
     public void Publish()
     {
@@ -85,7 +123,6 @@ internal sealed class Event : Entity<Guid>
             throw new InvalidOperationException($"Cannot publish event in status '{Status}'.");
 
         Status = EventStatus.Published;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void OpenSale()
@@ -94,7 +131,6 @@ internal sealed class Event : Entity<Guid>
             throw new InvalidOperationException($"Cannot open sale for event in status '{Status}'. Event must be Published first.");
 
         Status = EventStatus.OnSale;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void MarkSoldOut()
@@ -103,7 +139,6 @@ internal sealed class Event : Entity<Guid>
             throw new InvalidOperationException($"Cannot mark event sold out when in status '{Status}'.");
 
         Status = EventStatus.SoldOut;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void End()
@@ -112,7 +147,6 @@ internal sealed class Event : Entity<Guid>
             throw new InvalidOperationException($"Cannot end event in status '{Status}'. Only OnSale or SoldOut events can end.");
 
         Status = EventStatus.Ended;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void Cancel()
@@ -121,6 +155,5 @@ internal sealed class Event : Entity<Guid>
             throw new InvalidOperationException($"Cannot cancel event in status '{Status}'.");
 
         Status = EventStatus.Cancelled;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 }

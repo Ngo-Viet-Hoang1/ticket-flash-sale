@@ -5,8 +5,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using TicketFlashSale.Modules.Events.Data;
+using TicketFlashSale.Modules.Events.Services;
+using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.Modules.Events;
 
@@ -23,16 +26,22 @@ public static class EventsModule
                 "Connection string 'ConnectionStrings:Database' is missing. Configure PostgreSQL connection settings.");
         }
 
-        services.AddDbContext<EventsDbContext>(options =>
+        services.TryAddSingleton<AuditableEntityInterceptor>();
+
+        services.AddDbContextPool<EventsDbContext>((sp, options) =>
+        {
             options
                 .UseNpgsql(
                     connectionString,
                     npgsql => npgsql.MigrationsHistoryTable(
                         HistoryRepository.DefaultTableName,
                         EventsDbContext.Schema))
-                .UseSnakeCaseNamingConvention());
+                .UseSnakeCaseNamingConvention()
+                .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>());
+        });
 
         services.AddScoped<EventsDataSeeder>();
+        services.AddHostedService<EventLifecycleSyncWorker>();
         services.AddValidatorsFromAssembly(typeof(EventsModule).Assembly, includeInternalTypes: true);
 
         return services;

@@ -206,9 +206,9 @@ internal sealed class EventsDataSeeder(
             "The monumental flagship concert of Chaotic Star Sea at the National Stadium. Over 10,000 spectators, holographic stage effects, and state-of-the-art acoustics.",
             venueId,
             DefaultOrganizerId,
-            eventDate: todayMidnight.AddDays(30).AddHours(20),
+            eventDate: todayMidnight.AddDays(90).AddHours(20),
             saleStartAt: todayMidnight.AddDays(-2).AddHours(10),
-            saleEndAt: todayMidnight.AddDays(5).AddHours(23).AddMinutes(59),
+            saleEndAt: todayMidnight.AddDays(60).AddHours(23).AddMinutes(59),
             category: EventCategory.Concert,
             bannerUrl: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=80");
         flagship.Publish();

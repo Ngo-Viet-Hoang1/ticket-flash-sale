@@ -5,14 +5,14 @@ namespace TicketFlashSale.Modules.Events.Data.Entities;
 
 internal sealed class EventSeat : Entity<Guid>, IVersionedEntity
 {
-    public Guid EventId { get; set; }
-    public Guid SectionId { get; set; }
-    public Guid SeatId { get; set; }
-    public Guid TicketTierId { get; set; }
-    public EventSeatStatus Status { get; set; } = EventSeatStatus.Available;
-    public Guid? HeldBy { get; set; }
-    public DateTimeOffset? HoldUntil { get; set; }
-    public uint Version { get; set; }
+    public Guid EventId { get; private set; }
+    public Guid SectionId { get; private set; }
+    public Guid SeatId { get; private set; }
+    public Guid TicketTierId { get; private set; }
+    public EventSeatStatus Status { get; private set; } = EventSeatStatus.Available;
+    public Guid? HeldBy { get; private set; }
+    public DateTimeOffset? HoldUntil { get; private set; }
+    public uint Version { get; private set; }
 
     public Event Event { get; set; } = null!;
     public Section Section { get; set; } = null!;
@@ -44,7 +44,6 @@ internal sealed class EventSeat : Entity<Guid>, IVersionedEntity
         HeldBy = userId;
         HoldUntil = holdUntil;
         Version++;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void Release()
@@ -53,7 +52,6 @@ internal sealed class EventSeat : Entity<Guid>, IVersionedEntity
         HeldBy = null;
         HoldUntil = null;
         Version++;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 
     public void Confirm()
@@ -61,6 +59,5 @@ internal sealed class EventSeat : Entity<Guid>, IVersionedEntity
         Status = EventSeatStatus.Sold;
         HoldUntil = null;
         Version++;
-        SetUpdatedAt(DateTimeOffset.UtcNow);
     }
 }

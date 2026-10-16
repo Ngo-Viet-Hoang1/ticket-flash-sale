@@ -177,12 +177,21 @@ public class EventStateMachineTests
     }
 
     [Fact]
-    public void Event_IsOnSale_WhenPublished_ShouldReturnFalse()
+    public void Event_IsOnSale_WhenPublishedAndBeforeSaleStart_ShouldReturnFalse()
     {
         DateTimeOffset now = new(2026, 11, 22, 10, 0, 0, TimeSpan.Zero);
         Event evt = new("Title", "Desc", Guid.NewGuid(), Guid.NewGuid(), now.AddDays(10), now.AddDays(1), now.AddDays(5));
         evt.Publish();
-        evt.IsOnSale(now.AddDays(2)).Should().BeFalse();
+        evt.IsOnSale(now.AddHours(12)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Event_IsOnSale_WhenPublishedAndWithinSaleWindow_ShouldReturnTrue()
+    {
+        DateTimeOffset now = new(2026, 11, 22, 10, 0, 0, TimeSpan.Zero);
+        Event evt = new("Title", "Desc", Guid.NewGuid(), Guid.NewGuid(), now.AddDays(10), now.AddDays(1), now.AddDays(5));
+        evt.Publish();
+        evt.IsOnSale(now.AddDays(2)).Should().BeTrue();
     }
 
     [Fact]
@@ -262,5 +271,84 @@ public class EventStateMachineTests
         seat.Version.Should().Be(4u);
         seat.Status.Should().Be(EventSeatStatus.Sold);
         seat.HoldUntil.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(EventStatus.Draft)]
+    [InlineData(EventStatus.Cancelled)]
+    [InlineData(EventStatus.Ended)]
+    public void Event_ResolveEffectiveStatus_ImmutableStatuses_ShouldStayUnchangedRegardlessOfTime(EventStatus persistedStatus)
+    {
+        DateTimeOffset saleStart = new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset saleEnd = saleStart.AddDays(5);
+        DateTimeOffset eventDate = saleStart.AddDays(10);
+
+        Event.ResolveEffectiveStatus(persistedStatus, saleStart.AddDays(-1), saleStart, saleEnd, eventDate)
+            .Should().Be(persistedStatus);
+        Event.ResolveEffectiveStatus(persistedStatus, saleStart.AddDays(1), saleStart, saleEnd, eventDate)
+            .Should().Be(persistedStatus);
+        Event.ResolveEffectiveStatus(persistedStatus, saleEnd.AddDays(1), saleStart, saleEnd, eventDate)
+            .Should().Be(persistedStatus);
+        Event.ResolveEffectiveStatus(persistedStatus, eventDate.AddDays(1), saleStart, saleEnd, eventDate)
+            .Should().Be(persistedStatus);
+    }
+
+    [Fact]
+    public void Event_ResolveEffectiveStatus_WhenSoldOut_ShouldStaySoldOutBeforeEventDateAndEndAtEventDate()
+    {
+        DateTimeOffset saleStart = new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset saleEnd = saleStart.AddDays(5);
+        DateTimeOffset eventDate = saleStart.AddDays(10);
+
+        Event.ResolveEffectiveStatus(EventStatus.SoldOut, saleStart.AddDays(1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.SoldOut);
+        Event.ResolveEffectiveStatus(EventStatus.SoldOut, saleEnd.AddDays(1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.SoldOut);
+        Event.ResolveEffectiveStatus(EventStatus.SoldOut, eventDate.AddMilliseconds(-1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.SoldOut);
+        Event.ResolveEffectiveStatus(EventStatus.SoldOut, eventDate, saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+        Event.ResolveEffectiveStatus(EventStatus.SoldOut, eventDate.AddHours(1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+    }
+
+    [Fact]
+    public void Event_ResolveEffectiveStatus_WhenPublished_ShouldFollowSaleAndEventWindows()
+    {
+        DateTimeOffset saleStart = new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset saleEnd = saleStart.AddDays(5);
+        DateTimeOffset eventDate = saleStart.AddDays(10);
+
+        Event.ResolveEffectiveStatus(EventStatus.Published, saleStart.AddMilliseconds(-1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Published);
+        Event.ResolveEffectiveStatus(EventStatus.Published, saleStart, saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.OnSale);
+        Event.ResolveEffectiveStatus(EventStatus.Published, saleStart.AddDays(2), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.OnSale);
+        Event.ResolveEffectiveStatus(EventStatus.Published, saleEnd, saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.OnSale);
+        Event.ResolveEffectiveStatus(EventStatus.Published, saleEnd.AddMilliseconds(1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+        Event.ResolveEffectiveStatus(EventStatus.Published, eventDate, saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+    }
+
+    [Fact]
+    public void Event_ResolveEffectiveStatus_WhenOnSale_ShouldEndAfterSaleEndOrAtEventDate()
+    {
+        DateTimeOffset saleStart = new(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
+        DateTimeOffset saleEnd = saleStart.AddDays(5);
+        DateTimeOffset eventDate = saleStart.AddDays(10);
+
+        Event.ResolveEffectiveStatus(EventStatus.OnSale, saleStart.AddDays(2), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.OnSale);
+        Event.ResolveEffectiveStatus(EventStatus.OnSale, saleEnd.AddMilliseconds(1), saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+        Event.ResolveEffectiveStatus(EventStatus.OnSale, eventDate, saleStart, saleEnd, eventDate)
+            .Should().Be(EventStatus.Ended);
+        Event.ResolveEffectiveStatus(EventStatus.OnSale, saleStart.AddDays(2), saleStart, eventDate.AddDays(2), eventDate)
+            .Should().Be(EventStatus.OnSale);
+        Event.ResolveEffectiveStatus(EventStatus.OnSale, eventDate, saleStart, eventDate.AddDays(2), eventDate)
+            .Should().Be(EventStatus.Ended);
     }
 }
