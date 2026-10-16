@@ -210,7 +210,7 @@ internal sealed class EventsDataSeeder(
             saleStartAt: todayMidnight.AddDays(-2).AddHours(10),
             saleEndAt: todayMidnight.AddDays(60).AddHours(23).AddMinutes(59),
             category: EventCategory.Concert,
-            bannerUrl: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=80");
+            bannerUrl: "/images/events/concert.jpg");
         flagship.Publish();
         flagship.OpenSale();
         events.Add(flagship);
@@ -219,19 +219,19 @@ internal sealed class EventsDataSeeder(
         [
             ("Premier Grand Championship: Solar Titans vs Nebula United",
              "The climactic finale of the Continental Championship at Chaotic Star Sea Stadium.",
-             2, 10, 20, 16, 0, EventCategory.Sports, "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80"),
+             2, 10, 20, 16, 0, EventCategory.Sports, "/images/events/sports.jpg"),
 
             ("Starlight Symphony Orchestra: Echoes of the Cosmos",
              "A masterclass live orchestral performance featuring celestial arrangements and symphonic soundscapes.",
-             5, 9, 45, 20, 0, EventCategory.Symphony, "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80"),
+             5, 9, 45, 20, 0, EventCategory.Symphony, "/images/events/symphony.jpg"),
 
             ("Neon Cyberpunk Odyssey: Electronic Soundstage 2026",
              "A high-octane electronic music festival uniting cutting-edge synthwave and visual art.",
-             8, 12, 40, 19, 30, EventCategory.Festival, "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=1200&q=80"),
+             8, 12, 40, 19, 30, EventCategory.Festival, "/images/events/festival.jpg"),
 
             ("Apex Esports Masters 2026: Global Grand Finals",
              "The ultimate showdown of world-class esports teams competing in front of a packed stadium arena.",
-             12, 10, 50, 18, 0, EventCategory.Esports, "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80")
+             12, 10, 50, 18, 0, EventCategory.Esports, "/images/events/festival.jpg")
         ];
 
         foreach (var def in upcomingDefs)
@@ -262,6 +262,13 @@ internal sealed class EventsDataSeeder(
 
         for (int i = 0; i < soldOutDefs.Length; i++)
         {
+            string soldOutBanner = soldOutDefs[i].Category switch
+            {
+                EventCategory.Concert => "/images/events/concert.jpg",
+                EventCategory.Symphony => "/images/events/symphony.jpg",
+                _ => "/images/events/festival.jpg"
+            };
+
             Event evt = new(
                 soldOutDefs[i].Title,
                 "Official sold-out stadium event. All 10,000 tickets have been confirmed.",
@@ -271,7 +278,7 @@ internal sealed class EventsDataSeeder(
                 saleStartAt: todayMidnight.AddDays(-10 - i * 2).AddHours(10),
                 saleEndAt: todayMidnight.AddDays(-3 - i * 2).AddHours(23),
                 category: soldOutDefs[i].Category,
-                bannerUrl: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?auto=format&fit=crop&w=1200&q=80");
+                bannerUrl: soldOutBanner);
 
             evt.Publish();
             evt.OpenSale();
@@ -302,7 +309,7 @@ internal sealed class EventsDataSeeder(
                 saleStartAt: todayMidnight.AddDays(-daysAgo - 20).AddHours(10),
                 saleEndAt: todayMidnight.AddDays(-daysAgo - 5).AddHours(23),
                 category: g.Category,
-                bannerUrl: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1200&q=80");
+                bannerUrl: "/images/hero-stadium.jpg");
 
             evt.Publish();
             evt.OpenSale();
