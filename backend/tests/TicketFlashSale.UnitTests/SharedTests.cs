@@ -79,8 +79,13 @@ public class SharedTests
         var id = Guid.NewGuid();
         var entity = new TestEntity(id);
 
+        entity.Should().BeAssignableTo<IAuditableEntity>();
         entity.CreatedAt.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(5));
         entity.UpdatedAt.Should().BeNull();
+
+        var createdTime = DateTimeOffset.UtcNow.AddMinutes(-10);
+        entity.SetCreatedAt(createdTime);
+        entity.CreatedAt.Should().Be(createdTime);
 
         var updateTime = DateTimeOffset.UtcNow.AddMinutes(5);
         entity.SetUpdatedAt(updateTime);
@@ -177,27 +182,21 @@ public class SharedTests
     }
 
     [Fact]
-    public void PaginationParams_ShouldClampValuesProperly()
+    public void PaginationExtensions_ShouldClampValuesProperly()
     {
-        var defaultParams = new PaginationParams();
-        defaultParams.PageNumber.Should().Be(1);
-        defaultParams.PageSize.Should().Be(20);
+        var items = Enumerable.Range(1, 30).ToList();
 
-        var clampedParams = new PaginationParams
-        {
-            PageNumber = -5,
-            PageSize = 999
-        };
+        var clampedHigh = items.ToSliceResult(-5, 999);
+        clampedHigh.PageNumber.Should().Be(1);
+        clampedHigh.PageSize.Should().Be(100);
+        clampedHigh.Items.Should().HaveCount(30);
+        clampedHigh.HasNextPage.Should().BeFalse();
 
-        clampedParams.PageNumber.Should().Be(1);
-        clampedParams.PageSize.Should().Be(100);
-
-        var minPageSizeParams = new PaginationParams
-        {
-            PageSize = -10
-        };
-
-        minPageSizeParams.PageSize.Should().Be(20);
+        var clampedLow = items.ToSliceResult(0, -10);
+        clampedLow.PageNumber.Should().Be(1);
+        clampedLow.PageSize.Should().Be(20);
+        clampedLow.Items.Should().HaveCount(20);
+        clampedLow.HasNextPage.Should().BeTrue();
     }
 
     [Fact]
@@ -215,9 +214,8 @@ public class SharedTests
     public void PaginationExtensions_ToPagedResult_ShouldPaginateList()
     {
         var items = Enumerable.Range(1, 50).ToList();
-        var pagination = new PaginationParams { PageNumber = 2, PageSize = 10 };
 
-        var result = items.ToPagedResult(pagination);
+        var result = items.ToPagedResult(2, 10);
 
         result.Items.Should().HaveCount(10);
         result.Items[0].Should().Be(11);
@@ -226,6 +224,53 @@ public class SharedTests
         result.TotalPages.Should().Be(5);
         result.HasPreviousPage.Should().BeTrue();
         result.HasNextPage.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PaginationExtensions_ToSliceResult_ShouldReturnHasNextPageTrue_WhenMoreItemsExist()
+    {
+        var items = Enumerable.Range(1, 25).ToList();
+
+        var result = items.ToSliceResult(1, 10);
+
+        result.Items.Should().HaveCount(10);
+        result.Items[0].Should().Be(1);
+        result.Items[^1].Should().Be(10);
+        result.PageNumber.Should().Be(1);
+        result.PageSize.Should().Be(10);
+        result.HasPreviousPage.Should().BeFalse();
+        result.HasNextPage.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PaginationExtensions_ToSliceResult_ShouldReturnHasNextPageFalse_OnFinalPage()
+    {
+        var items = Enumerable.Range(1, 25).ToList();
+
+        var result = items.ToSliceResult(3, 10);
+
+        result.Items.Should().HaveCount(5);
+        result.Items[0].Should().Be(21);
+        result.Items[^1].Should().Be(25);
+        result.PageNumber.Should().Be(3);
+        result.PageSize.Should().Be(10);
+        result.HasPreviousPage.Should().BeTrue();
+        result.HasNextPage.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PaginationExtensions_ToSliceResult_ShouldComputeHasPreviousPageCorrectly()
+    {
+        var items = Enumerable.Range(1, 20).ToList();
+
+        var firstPage = items.ToSliceResult(1, 10);
+        var secondPage = items.ToSliceResult(2, 10);
+
+        firstPage.HasPreviousPage.Should().BeFalse();
+        firstPage.HasNextPage.Should().BeTrue();
+
+        secondPage.HasPreviousPage.Should().BeTrue();
+        secondPage.HasNextPage.Should().BeFalse();
     }
 
     [Fact]

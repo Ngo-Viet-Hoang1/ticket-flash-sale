@@ -17,7 +17,7 @@ public sealed record GetEventsQuery(
     bool IncludePast = false,
     string? SortBy = null,
     int PageNumber = 1,
-    int PageSize = 20) : IRequest<PagedResult<EventSummaryDto>>;
+    int PageSize = 20) : IRequest<SliceResult<EventSummaryDto>>;
 
 internal sealed class GetEventsQueryValidator : AbstractValidator<GetEventsQuery>
 {
@@ -73,9 +73,9 @@ internal sealed class GetEventsQueryValidator : AbstractValidator<GetEventsQuery
 internal sealed class GetEventsQueryHandler(
     EventsDbContext db,
     TimeProvider timeProvider)
-    : IRequestHandler<GetEventsQuery, PagedResult<EventSummaryDto>>
+    : IRequestHandler<GetEventsQuery, SliceResult<EventSummaryDto>>
 {
-    public async Task<PagedResult<EventSummaryDto>> Handle(
+    public async Task<SliceResult<EventSummaryDto>> Handle(
         GetEventsQuery request,
         CancellationToken ct)
     {
@@ -132,21 +132,34 @@ internal sealed class GetEventsQueryHandler(
                 .ThenBy(e => e.EventDate),
         };
 
-        var projectedQuery = query.Select(e => new EventSummaryDto(
-            e.Id,
-            e.Title,
-            e.BannerUrl,
-            new VenueSummaryDto(e.Venue.Name, e.Venue.City),
-            e.Status,
-            e.Category,
-            e.EventDate,
-            e.SaleStartAt,
-            e.TicketTiers.Min(t => (decimal?)t.Price),
-            e.TicketTiers.Select(t => t.Currency).FirstOrDefault() ?? "USD"
-        ));
-
-        return await projectedQuery.ToPagedResultAsync(
-            new PaginationParams { PageNumber = request.PageNumber, PageSize = request.PageSize },
-            ct);
+        return await query
+            .Select(e => new
+            {
+                e.Id,
+                e.Title,
+                e.BannerUrl,
+                VenueName = e.Venue.Name,
+                VenueCity = e.Venue.City,
+                e.Status,
+                e.Category,
+                e.EventDate,
+                e.SaleStartAt,
+                MinTier = e.TicketTiers
+                    .OrderBy(t => t.Price)
+                    .Select(t => new { t.Price, t.Currency })
+                    .FirstOrDefault()
+            })
+            .Select(x => new EventSummaryDto(
+                x.Id,
+                x.Title,
+                x.BannerUrl,
+                new VenueSummaryDto(x.VenueName, x.VenueCity),
+                x.Status,
+                x.Category,
+                x.EventDate,
+                x.SaleStartAt,
+                x.MinTier != null ? (decimal?)x.MinTier.Price : null,
+                x.MinTier != null ? x.MinTier.Currency : "USD"))
+            .ToSliceResultAsync(request.PageNumber, request.PageSize, ct);
     }
 }
