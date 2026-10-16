@@ -7,11 +7,15 @@ public class EventDomainEntityTests
     [Fact]
     public void Venue_ValidParameters_ShouldInstantiateCorrectly()
     {
-        var venue = new Venue("My Dinh National Stadium", "Le Duc Tho, Nam Tu Liem", "Hanoi", 10_000);
+        var venue = new Venue(
+            "Chaotic Star Sea National Stadium",
+            "1 Celestial Boulevard, Star Sea Arena Complex",
+            "Star Sea Metropolis",
+            10_000);
 
-        venue.Name.Should().Be("My Dinh National Stadium");
-        venue.Address.Should().Be("Le Duc Tho, Nam Tu Liem");
-        venue.City.Should().Be("Hanoi");
+        venue.Name.Should().Be("Chaotic Star Sea National Stadium");
+        venue.Address.Should().Be("1 Celestial Boulevard, Star Sea Arena Complex");
+        venue.City.Should().Be("Star Sea Metropolis");
         venue.TotalCapacity.Should().Be(10_000);
         venue.Sections.Should().BeEmpty();
     }
@@ -70,7 +74,7 @@ public class EventDomainEntityTests
         var saleEnd = now.AddDays(7);
 
         var evt = new Event(
-            "Chaotic Star Sea Live in Saigon",
+            "Chaotic Star Sea Live: Supernova World Tour 2026",
             "Mega Concert Tour 2026",
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -78,7 +82,7 @@ public class EventDomainEntityTests
             saleStart,
             saleEnd);
 
-        evt.Title.Should().Be("Chaotic Star Sea Live in Saigon");
+        evt.Title.Should().Be("Chaotic Star Sea Live: Supernova World Tour 2026");
         evt.Status.Should().Be(EventStatus.Draft);
         evt.IsOnSale(now).Should().BeFalse();
         evt.IsOnSale(saleStart.AddHours(1)).Should().BeFalse(); // Still in Draft status
@@ -231,5 +235,57 @@ public class EventDomainEntityTests
         eventSeat.HoldUntil.Should().BeNull();
         eventSeat.Version.Should().Be(4u);
         eventSeat.IsAvailable().Should().BeFalse();
+    }
+
+    [Fact]
+    public void Event_SaleStartEqualsSaleEnd_ShouldThrowArgumentException()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var equalTime = now.AddDays(5);
+        var act = () => new Event(
+            "Title", "Description", Guid.NewGuid(), Guid.NewGuid(),
+            eventDate: now.AddDays(10),
+            saleStartAt: equalTime,
+            saleEndAt: equalTime);
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*Sale start date must be strictly earlier*");
+    }
+
+    [Fact]
+    public void Event_SaleEndEqualsEventDate_ShouldInstantiateSuccessfully()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var sameEndAndEventDate = now.AddDays(10);
+        var evt = new Event(
+            "Title", "Description", Guid.NewGuid(), Guid.NewGuid(),
+            eventDate: sameEndAndEventDate,
+            saleStartAt: now.AddDays(1),
+            saleEndAt: sameEndAndEventDate);
+
+        evt.SaleEndAt.Should().Be(sameEndAndEventDate);
+        evt.EventDate.Should().Be(sameEndAndEventDate);
+    }
+
+    [Fact]
+    public void Entities_Collections_ShouldInitializeEmptyAndNeverNull()
+    {
+        var venue = new Venue("Venue", "Address", "City", 10_000);
+        venue.Sections.Should().NotBeNull().And.BeEmpty();
+        venue.Events.Should().NotBeNull().And.BeEmpty();
+
+        var section = new Section(venue.Id, "Section", 1, 100);
+        section.Seats.Should().NotBeNull().And.BeEmpty();
+        section.EventSeats.Should().NotBeNull().And.BeEmpty();
+
+        var seat = new Seat(section.Id, "A", 1);
+        seat.EventSeats.Should().NotBeNull().And.BeEmpty();
+
+        var evt = new Event("Title", "Desc", venue.Id, Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(5), DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(2));
+        evt.TicketTiers.Should().NotBeNull().And.BeEmpty();
+        evt.EventSeats.Should().NotBeNull().And.BeEmpty();
+
+        var tier = new TicketTier(evt.Id, "Tier", 100m);
+        tier.EventSeats.Should().NotBeNull().And.BeEmpty();
     }
 }

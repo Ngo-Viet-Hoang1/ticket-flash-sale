@@ -69,54 +69,60 @@ public class ModuleBoundaryTests
     }
 
     [Fact]
-    public void Identity_PersistenceServicesHandlersAndValidators_ShouldBeInternal()
+    public void AllModules_PersistenceServicesHandlersAndValidators_ShouldBeInternal()
     {
-        var identityAssembly = ModuleAssemblies.Single(m => m.Name == "Identity").Assembly;
+        foreach (var (moduleName, assembly) in ModuleAssemblies)
+        {
+            var dbContextResult = Types.InAssembly(assembly)
+                .That()
+                .Inherit(typeof(DbContext))
+                .Should()
+                .NotBePublic()
+                .GetResult();
 
-        var dbContextResult = Types.InAssembly(identityAssembly)
-            .That()
-            .Inherit(typeof(DbContext))
-            .Should()
-            .NotBePublic()
-            .GetResult();
+            var dataTypesResult = Types.InAssembly(assembly)
+                .That()
+                .ResideInNamespace($"TicketFlashSale.Modules.{moduleName}.Data")
+                .And()
+                .AreClasses()
+                .Should()
+                .NotBePublic()
+                .GetResult();
 
-        var dataTypesResult = Types.InAssembly(identityAssembly)
-            .That()
-            .ResideInNamespace("TicketFlashSale.Modules.Identity.Data")
-            .And()
-            .AreClasses()
-            .Should()
-            .NotBePublic()
-            .GetResult();
+            var servicesResult = Types.InAssembly(assembly)
+                .That()
+                .ResideInNamespace($"TicketFlashSale.Modules.{moduleName}.Services")
+                .Should()
+                .NotBePublic()
+                .GetResult();
 
-        var servicesResult = Types.InAssembly(identityAssembly)
-            .That()
-            .ResideInNamespace("TicketFlashSale.Modules.Identity.Services")
-            .Should()
-            .NotBePublic()
-            .GetResult();
+            var handlersResult = Types.InAssembly(assembly)
+                .That()
+                .ImplementInterface(typeof(IRequestHandler<,>))
+                .Or()
+                .ImplementInterface(typeof(IRequestHandler<>))
+                .Should()
+                .NotBePublic()
+                .GetResult();
 
-        var handlersResult = Types.InAssembly(identityAssembly)
-            .That()
-            .ImplementInterface(typeof(IRequestHandler<,>))
-            .Or()
-            .ImplementInterface(typeof(IRequestHandler<>))
-            .Should()
-            .NotBePublic()
-            .GetResult();
+            var validatorsResult = Types.InAssembly(assembly)
+                .That()
+                .Inherit(typeof(AbstractValidator<>))
+                .Should()
+                .NotBePublic()
+                .GetResult();
 
-        var validatorsResult = Types.InAssembly(identityAssembly)
-            .That()
-            .Inherit(typeof(AbstractValidator<>))
-            .Should()
-            .NotBePublic()
-            .GetResult();
-
-        dbContextResult.IsSuccessful.Should().BeTrue(FormatFailures(dbContextResult));
-        dataTypesResult.IsSuccessful.Should().BeTrue(FormatFailures(dataTypesResult));
-        servicesResult.IsSuccessful.Should().BeTrue(FormatFailures(servicesResult));
-        handlersResult.IsSuccessful.Should().BeTrue(FormatFailures(handlersResult));
-        validatorsResult.IsSuccessful.Should().BeTrue(FormatFailures(validatorsResult));
+            dbContextResult.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' DbContext must be internal: {FormatFailures(dbContextResult)}");
+            dataTypesResult.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' Data types must be internal: {FormatFailures(dataTypesResult)}");
+            servicesResult.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' Services must be internal: {FormatFailures(servicesResult)}");
+            handlersResult.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' Handlers must be internal: {FormatFailures(handlersResult)}");
+            validatorsResult.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' Validators must be internal: {FormatFailures(validatorsResult)}");
+        }
     }
 
     [Fact]
