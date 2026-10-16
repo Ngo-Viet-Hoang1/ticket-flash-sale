@@ -10,38 +10,30 @@ export default function StorefrontLayout({
     <div className="flex min-h-screen flex-col">
       <Header />
       <main className="flex-1">{children}</main>
-      <footer className="border-t border-border bg-card py-10 text-xs text-muted-foreground">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-            <div className="space-y-2">
-              <p className="text-sm font-extrabold tracking-wide text-foreground">
-                CHAOTIC STAR SEA STADIUM
-              </p>
-              <p className="leading-relaxed">
-                1 Celestial Boulevard, Star Sea Metropolis
-              </p>
-            </div>
+      <footer className="border-t border-border/70 bg-card/40 py-5 text-xs text-muted-foreground">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-bold text-foreground">
+              Chaotic Star Sea Stadium
+            </span>
+            <span aria-hidden="true" className="text-border">·</span>
+            <span>1 Celestial Boulevard, Star Sea Metropolis</span>
+          </div>
 
-            <div className="space-y-2">
-              <p className="font-bold uppercase tracking-wider text-foreground">
-                Quick Links
-              </p>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                <Link href="/" className="transition-colors hover:text-foreground">
-                  Events
-                </Link>
-                <Link href="/#faq" className="transition-colors hover:text-foreground">
-                  FAQ
-                </Link>
-              </div>
-            </div>
-
-            <div className="space-y-2 md:text-right">
-              <p className="font-bold uppercase tracking-wider text-foreground">
-                Box Office
-              </p>
-              <p>Prices displayed in USD • Gates open 2 hours prior to event start</p>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <nav aria-label="Footer navigation" className="flex items-center gap-4">
+              <Link href="/" className="transition-colors hover:text-foreground">
+                Events
+              </Link>
+              <Link href="/directions" className="transition-colors hover:text-foreground">
+                Directions
+              </Link>
+              <Link href="/#faq" className="transition-colors hover:text-foreground">
+                FAQ
+              </Link>
+            </nav>
+            <span aria-hidden="true" className="hidden text-border sm:inline">|</span>
+            <span>USD · Gates open 2h before start</span>
           </div>
         </div>
       </footer>
