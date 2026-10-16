@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using TicketFlashSale.Modules.Identity.Contracts;
+using TicketFlashSale.Modules.Identity.Data;
 using TicketFlashSale.Modules.Identity.Data.Entities;
 using TicketFlashSale.Modules.Identity.Features.Common;
 using TicketFlashSale.Shared.Exceptions;
@@ -29,6 +30,7 @@ internal sealed class RegisterCommandValidator : AbstractValidator<RegisterComma
 
 internal sealed class RegisterCommandHandler(
     UserManager<ApplicationUser> userManager,
+    IdentityDbContext db,
     TimeProvider timeProvider) : IRequestHandler<RegisterCommand, AuthUserDto>
 {
     public async Task<AuthUserDto> Handle(RegisterCommand request, CancellationToken ct)
@@ -37,14 +39,6 @@ internal sealed class RegisterCommandHandler(
 
         string normalizedEmail = request.Email.Trim().ToLowerInvariant();
         string trimmedFullName = request.FullName.Trim();
-
-        ApplicationUser? existingUser = await userManager.FindByEmailAsync(normalizedEmail);
-        if (existingUser is not null)
-        {
-            throw new ConflictException(
-                IdentityErrorCodes.DuplicateEmail,
-                $"Email '{normalizedEmail}' is already registered.");
-        }
 
         DateTimeOffset now = timeProvider.GetUtcNow();
         ApplicationUser user = new()
@@ -56,6 +50,8 @@ internal sealed class RegisterCommandHandler(
             LockoutEnabled = true,
             CreatedAt = now
         };
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         IdentityResult createResult = await userManager.CreateAsync(user, request.Password);
         if (!createResult.Succeeded)
@@ -82,6 +78,8 @@ internal sealed class RegisterCommandHandler(
             throw new InvalidOperationException(
                 $"Failed to assign default role '{IdentityRoles.User}': {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
         }
+
+        await transaction.CommitAsync(ct);
 
         return IdentityMapper.ToAuthUserDto(user, IdentityRoles.User);
     }

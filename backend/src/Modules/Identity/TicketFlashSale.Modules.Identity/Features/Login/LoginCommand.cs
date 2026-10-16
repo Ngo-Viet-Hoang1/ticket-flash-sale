@@ -46,16 +46,10 @@ internal sealed class LoginCommandHandler(
                 "Invalid email or password.");
         }
 
-        IList<string> roles = await userManager.GetRolesAsync(user);
-        string primaryRole = roles.FirstOrDefault() ?? IdentityRoles.User;
-        string[] allowedRoles = request.Portal == LoginPortal.Admin
-            ? IdentityRoles.AdminPortalRoles
-            : IdentityRoles.PublicPortalRoles;
-        bool isPortalAllowed = allowedRoles.Contains(primaryRole, StringComparer.OrdinalIgnoreCase);
-
         if (await userManager.IsLockedOutAsync(user))
         {
-            if (!isPortalAllowed)
+            (_, bool isLockedPortalAllowed) = await ResolvePortalAccessAsync(user, request.Portal);
+            if (!isLockedPortalAllowed)
             {
                 throw new UnauthorizedException(
                     IdentityErrorCodes.InvalidCredentials,
@@ -72,17 +66,23 @@ internal sealed class LoginCommandHandler(
         {
             await userManager.AccessFailedAsync(user);
 
-            if (isPortalAllowed && await userManager.IsLockedOutAsync(user))
+            if (await userManager.IsLockedOutAsync(user))
             {
-                throw new ForbiddenException(
-                    IdentityErrorCodes.AccountLocked,
-                    "Account is temporarily locked due to multiple failed login attempts. Please try again later.");
+                (_, bool isFailedPortalAllowed) = await ResolvePortalAccessAsync(user, request.Portal);
+                if (isFailedPortalAllowed)
+                {
+                    throw new ForbiddenException(
+                        IdentityErrorCodes.AccountLocked,
+                        "Account is temporarily locked due to multiple failed login attempts. Please try again later.");
+                }
             }
 
             throw new UnauthorizedException(
                 IdentityErrorCodes.InvalidCredentials,
                 "Invalid email or password.");
         }
+
+        (string primaryRole, bool isPortalAllowed) = await ResolvePortalAccessAsync(user, request.Portal);
 
         // Reject cross-portal logins with generic 401 to prevent account/role enumeration
         if (!isPortalAllowed)
@@ -128,5 +128,19 @@ internal sealed class LoginCommandHandler(
             new AuthResponseDto(accessToken, expiresIn, userDto),
             rawRefreshToken,
             refreshTokenExpiresAt);
+    }
+
+    private async Task<(string PrimaryRole, bool IsPortalAllowed)> ResolvePortalAccessAsync(
+        ApplicationUser user,
+        LoginPortal portal)
+    {
+        IList<string> roles = await userManager.GetRolesAsync(user);
+        string primaryRole = roles.FirstOrDefault() ?? IdentityRoles.User;
+        string[] allowedRoles = portal == LoginPortal.Admin
+            ? IdentityRoles.AdminPortalRoles
+            : IdentityRoles.PublicPortalRoles;
+        bool isPortalAllowed = allowedRoles.Contains(primaryRole, StringComparer.OrdinalIgnoreCase);
+
+        return (primaryRole, isPortalAllowed);
     }
 }
