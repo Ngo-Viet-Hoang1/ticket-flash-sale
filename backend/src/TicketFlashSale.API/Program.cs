@@ -1,5 +1,6 @@
 using Scalar.AspNetCore;
 using TicketFlashSale.API.Extensions;
+using TicketFlashSale.Modules.Events;
 using TicketFlashSale.Modules.Identity;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -17,7 +18,7 @@ builder.Services.AddApplicationPipelines();
 
 // Module Registrations (Modular Monolith)
 builder.Services.AddIdentityModule(builder.Configuration);
-// builder.Services.AddEventsModule(builder.Configuration);
+builder.Services.AddEventsModule(builder.Configuration);
 // builder.Services.AddReservationsModule(builder.Configuration);
 // builder.Services.AddOrdersModule(builder.Configuration);
 // builder.Services.AddPaymentsModule(builder.Configuration);
@@ -26,6 +27,7 @@ builder.Services.AddIdentityModule(builder.Configuration);
 WebApplication app = builder.Build();
 
 await app.UseIdentityDevelopmentSetupAsync();
+await app.UseEventsDevelopmentSetupAsync();
 
 // Correlation ID Tracking 
 app.Use(async (context, next) =>
