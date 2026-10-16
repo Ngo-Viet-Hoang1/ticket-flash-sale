@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
 
 namespace TicketFlashSale.API.Extensions;
@@ -24,6 +25,34 @@ public static class DocumentationExtensions
                     BearerFormat = "JWT",
                     Description = "Enter your JWT Bearer token to authorize requests."
                 };
+
+                return Task.CompletedTask;
+            });
+
+            options.AddSchemaTransformer((schema, context, cancellationToken) =>
+            {
+                Type targetType = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
+
+                if (targetType.IsEnum)
+                {
+                    bool isNullable = context.JsonTypeInfo.Type.IsValueType
+                        && Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) is not null;
+
+                    schema.Type = isNullable
+                        ? JsonSchemaType.String | JsonSchemaType.Null
+                        : JsonSchemaType.String;
+                    schema.Enum = Enum.GetNames(targetType)
+                        .Select(name => (JsonNode)JsonValue.Create(name)!)
+                        .ToList();
+                }
+
+                if (schema.Type is JsonSchemaType schemaType
+                    && (schemaType & (JsonSchemaType.Integer | JsonSchemaType.Number)) != 0
+                    && (schemaType & JsonSchemaType.String) != 0)
+                {
+                    schema.Type = schemaType & ~JsonSchemaType.String;
+                    schema.Pattern = null;
+                }
 
                 return Task.CompletedTask;
             });

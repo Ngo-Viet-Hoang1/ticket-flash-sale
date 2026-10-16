@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/test/events/reset-flagship-inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResetFlagshipInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/test/events/reseed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReSeedEventsDatabase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test/error": {
         parameters: {
             query?: never;
@@ -55,39 +87,6 @@ export interface paths {
                         "text/json": components["schemas"]["AuthUserDto"];
                     };
                 };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ValidationProblemDetails"];
-                        "application/json": components["schemas"]["ValidationProblemDetails"];
-                        "text/json": components["schemas"]["ValidationProblemDetails"];
-                    };
-                };
-                /** @description Conflict */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
             };
         };
         delete?: never;
@@ -131,48 +130,47 @@ export interface paths {
                         "text/json": components["schemas"]["AuthResponseDto"];
                     };
                 };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ValidationProblemDetails"];
-                        "application/json": components["schemas"]["ValidationProblemDetails"];
-                        "text/json": components["schemas"]["ValidationProblemDetails"];
-                    };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoogleLoginRequest"];
+                    "text/json": components["schemas"]["GoogleLoginRequest"];
+                    "application/*+json": components["schemas"]["GoogleLoginRequest"];
                 };
-                /** @description Unauthorized */
-                401: {
+            };
+            responses: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
+                        "text/plain": components["schemas"]["AuthResponseDto"];
+                        "application/json": components["schemas"]["AuthResponseDto"];
+                        "text/json": components["schemas"]["AuthResponseDto"];
                     };
                 };
             };
@@ -218,50 +216,6 @@ export interface paths {
                         "text/json": components["schemas"]["AuthResponseDto"];
                     };
                 };
-                /** @description Bad Request */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ValidationProblemDetails"];
-                        "application/json": components["schemas"]["ValidationProblemDetails"];
-                        "text/json": components["schemas"]["ValidationProblemDetails"];
-                    };
-                };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
             };
         };
         delete?: never;
@@ -299,39 +253,6 @@ export interface paths {
                         "text/json": components["schemas"]["AuthResponseDto"];
                     };
                 };
-                /** @description Unauthorized */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
             };
         };
         delete?: never;
@@ -364,28 +285,6 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
-                };
-                /** @description Forbidden */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
-                };
-                /** @description Too Many Requests */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
-                    };
                 };
             };
         };
@@ -422,15 +321,130 @@ export interface paths {
                         "text/json": components["schemas"]["AuthUserDto"];
                     };
                 };
-                /** @description Unauthorized */
-                401: {
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Search?: string;
+                    Status?: string;
+                    Category?: string;
+                    FromDate?: string;
+                    ToDate?: string;
+                    IncludePast?: boolean;
+                    SortBy?: string;
+                    PageNumber?: number;
+                    PageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ProblemDetails"];
-                        "application/json": components["schemas"]["ProblemDetails"];
-                        "text/json": components["schemas"]["ProblemDetails"];
+                        "text/plain": components["schemas"]["SliceResultOfEventSummaryDto"];
+                        "application/json": components["schemas"]["SliceResultOfEventSummaryDto"];
+                        "text/json": components["schemas"]["SliceResultOfEventSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EventDetailsDto"];
+                        "application/json": components["schemas"]["EventDetailsDto"];
+                        "text/json": components["schemas"]["EventDetailsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events/{id}/sections/{sectionId}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    sectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SectionSeatMapDto"];
+                        "application/json": components["schemas"]["SectionSeatMapDto"];
+                        "text/json": components["schemas"]["SectionSeatMapDto"];
                     };
                 };
             };
@@ -450,7 +464,7 @@ export interface components {
         AuthResponseDto: {
             accessToken: string;
             /** Format: int32 */
-            expiresIn: number | string;
+            expiresIn: number;
             user: components["schemas"]["AuthUserDto"];
         };
         AuthUserDto: {
@@ -460,33 +474,116 @@ export interface components {
             fullName: string;
             role: string;
         };
+        /** @enum {string} */
+        EventCategory: "Concert" | "Sports" | "Symphony" | "Esports" | "Festival";
+        EventDetailsDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string;
+            bannerUrl: null | string;
+            status: components["schemas"]["EventStatus"];
+            category: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            eventDate: string;
+            /** Format: date-time */
+            saleStartAt: string;
+            /** Format: date-time */
+            saleEndAt: string;
+            isOnSale: boolean;
+            /** Format: date-time */
+            serverTime: string;
+            currency: string;
+            venue: components["schemas"]["VenueDetailsDto"];
+            ticketTiers: components["schemas"]["TicketTierDetailsDto"][];
+            sections: components["schemas"]["SectionOverviewDto"][];
+        };
+        /** @enum {string} */
+        EventSeatStatus: "Available" | "Held" | "Sold";
+        /** @enum {string} */
+        EventStatus: "Draft" | "Published" | "OnSale" | "SoldOut" | "Ended" | "Cancelled";
+        EventSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            bannerUrl: null | string;
+            venue: components["schemas"]["VenueSummaryDto"];
+            status: components["schemas"]["EventStatus"];
+            category: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            eventDate: string;
+            /** Format: date-time */
+            saleStartAt: null | string;
+            /** Format: double */
+            startingPrice: null | number;
+            currency: string;
+        };
+        GoogleLoginRequest: {
+            idToken: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
-        };
-        ProblemDetails: {
-            type?: null | string;
-            title?: null | string;
-            /** Format: int32 */
-            status?: null | number | string;
-            detail?: null | string;
-            instance?: null | string;
         };
         RegisterRequest: {
             email: string;
             password: string;
             fullName: string;
         };
-        ValidationProblemDetails: {
-            type?: null | string;
-            title?: null | string;
+        SeatItemDto: {
+            /** Format: uuid */
+            id: string;
+            row: string;
             /** Format: int32 */
-            status?: null | number | string;
-            detail?: null | string;
-            instance?: null | string;
-            errors?: {
-                [key: string]: string[];
-            };
+            number: number;
+            /** Format: double */
+            price: number;
+            status: components["schemas"]["EventSeatStatus"];
+        };
+        SectionOverviewDto: {
+            /** Format: uuid */
+            sectionId: string;
+            sectionName: string;
+            /** Format: int32 */
+            availableSeats: number;
+            /** Format: double */
+            startingPrice: null | number;
+        };
+        SectionSeatMapDto: {
+            /** Format: uuid */
+            sectionId: string;
+            sectionName: string;
+            seats: components["schemas"]["SeatItemDto"][];
+        };
+        SliceResultOfEventSummaryDto: {
+            items: components["schemas"]["EventSummaryDto"][];
+            /** Format: int32 */
+            pageNumber: number;
+            /** Format: int32 */
+            pageSize: number;
+            hasNextPage: boolean;
+            hasPreviousPage?: boolean;
+        };
+        TicketTierDetailsDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: double */
+            price: number;
+            colorCode: null | string;
+        };
+        VenueDetailsDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            address: string;
+            city: string;
+            /** Format: int32 */
+            totalCapacity: number;
+        };
+        VenueSummaryDto: {
+            name: string;
+            city: string;
         };
     };
     responses: never;
@@ -497,6 +594,42 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ResetFlagshipInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReSeedEventsDatabase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TestErrorEndpoint: {
         parameters: {
             query?: never;
