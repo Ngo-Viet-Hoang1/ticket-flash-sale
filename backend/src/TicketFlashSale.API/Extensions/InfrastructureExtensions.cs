@@ -1,6 +1,8 @@
+using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 using TicketFlashSale.API.Services;
 using TicketFlashSale.Shared.Contracts;
+using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.API.Extensions;
 
@@ -8,7 +10,8 @@ public static class InfrastructureExtensions
 {
     public static IServiceCollection AddApiInfrastructure(
         this IServiceCollection services,
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        IConfiguration configuration)
     {
         services.Configure<HostOptions>(options =>
         {
@@ -20,6 +23,19 @@ public static class InfrastructureExtensions
             services.Configure<ForwardedHeadersOptions>(options =>
             {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = 1;
+
+                string[]? knownProxies = configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>();
+                if (knownProxies is not null)
+                {
+                    foreach (string proxy in knownProxies)
+                    {
+                        if (IPAddress.TryParse(proxy, out IPAddress? ipAddress))
+                        {
+                            options.KnownProxies.Add(ipAddress);
+                        }
+                    }
+                }
             });
         }
 
@@ -27,6 +43,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IExecutionContextAccessor, ExecutionContextAccessor>();
         services.AddScoped<AuthCookieService>();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<AuditableEntityInterceptor>();
 
         return services;
     }

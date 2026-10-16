@@ -7,15 +7,20 @@ namespace TicketFlashSale.API.Extensions;
 public static class RateLimitingExtensions
 {
     public const string AuthPolicyName = "auth-sliding";
+    public const string PublicReadPolicyName = "public-read-sliding";
     private const string _correlationIdHeader = "X-Correlation-ID";
 
     public static IServiceCollection AddApiRateLimiting(
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var permitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
-        var windowSeconds = configuration.GetValue("RateLimiting:AuthWindowSeconds", 60);
-        var segmentsPerWindow = configuration.GetValue("RateLimiting:AuthSegmentsPerWindow", 4);
+        var authPermitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+        var authWindowSeconds = configuration.GetValue("RateLimiting:AuthWindowSeconds", 60);
+        var authSegmentsPerWindow = configuration.GetValue("RateLimiting:AuthSegmentsPerWindow", 4);
+
+        var publicReadPermitLimit = configuration.GetValue("RateLimiting:PublicReadPermitLimit", 120);
+        var publicReadWindowSeconds = configuration.GetValue("RateLimiting:PublicReadWindowSeconds", 60);
+        var publicReadSegmentsPerWindow = configuration.GetValue("RateLimiting:PublicReadSegmentsPerWindow", 4);
 
         services.AddRateLimiter(options =>
         {
@@ -30,7 +35,7 @@ public static class RateLimitingExtensions
 
                 var retryAfterSeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
                     ? Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
-                    : Math.Max(1, (int)Math.Ceiling((double)windowSeconds / Math.Max(1, segmentsPerWindow)));
+                    : Math.Max(1, (int)Math.Ceiling((double)authWindowSeconds / Math.Max(1, authSegmentsPerWindow)));
                 httpContext.Response.Headers.RetryAfter =
                     retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -41,7 +46,7 @@ public static class RateLimitingExtensions
                     Title = "Too Many Requests",
                     Type = "https://tools.ietf.org/html/rfc6585#section-4",
                     Instance = httpContext.Request.Path,
-                    Detail = "Too many authentication requests. Please wait before trying again."
+                    Detail = "Too many requests. Please wait before trying again."
                 };
 
                 problemDetails.Extensions["code"] = "RATE_LIMIT_EXCEEDED";
@@ -56,24 +61,45 @@ public static class RateLimitingExtensions
             };
 
             options.AddPolicy(AuthPolicyName, httpContext =>
-            {
-                var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                var partitionKey = $"auth:{clientIp}";
+                CreateSlidingWindowPartition(
+                    httpContext,
+                    "auth",
+                    authPermitLimit,
+                    authWindowSeconds,
+                    authSegmentsPerWindow));
 
-                return RateLimitPartition.GetSlidingWindowLimiter(
-                    partitionKey,
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = Math.Max(1, permitLimit),
-                        Window = TimeSpan.FromSeconds(Math.Max(1, windowSeconds)),
-                        SegmentsPerWindow = Math.Max(1, segmentsPerWindow),
-                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    });
-            });
+            options.AddPolicy(PublicReadPolicyName, httpContext =>
+                CreateSlidingWindowPartition(
+                    httpContext,
+                    "public",
+                    publicReadPermitLimit,
+                    publicReadWindowSeconds,
+                    publicReadSegmentsPerWindow));
         });
 
         return services;
+    }
+
+    private static RateLimitPartition<string> CreateSlidingWindowPartition(
+        HttpContext httpContext,
+        string prefix,
+        int permitLimit,
+        int windowSeconds,
+        int segmentsPerWindow)
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var partitionKey = $"{prefix}:{clientIp}";
+
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey,
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, permitLimit),
+                Window = TimeSpan.FromSeconds(Math.Max(1, windowSeconds)),
+                SegmentsPerWindow = Math.Max(1, segmentsPerWindow),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
     }
 }

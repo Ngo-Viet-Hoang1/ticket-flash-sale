@@ -7,7 +7,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // API Presentation & Cross-Cutting Infrastructure
 builder.Services.AddApiPresentation();
-builder.Services.AddApiInfrastructure(builder.Environment);
+builder.Services.AddApiInfrastructure(builder.Environment, builder.Configuration);
 builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
