@@ -35,6 +35,14 @@ namespace TicketFlashSale.Modules.Events.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("banner_url");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Concert")
+                        .HasColumnName("category");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -89,6 +97,9 @@ namespace TicketFlashSale.Modules.Events.Migrations
 
                     b.HasIndex("VenueId")
                         .HasDatabaseName("ix_events_venue_id");
+
+                    b.HasIndex("Category", "Status", "EventDate")
+                        .HasDatabaseName("ix_events_category_status_event_date");
 
                     b.HasIndex("Status", "SaleStartAt", "SaleEndAt")
                         .HasDatabaseName("ix_events_status_sale_start_at_sale_end_at");

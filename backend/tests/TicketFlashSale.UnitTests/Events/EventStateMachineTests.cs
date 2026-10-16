@@ -1,4 +1,5 @@
 using FluentAssertions;
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data.Entities;
 using Xunit;
 

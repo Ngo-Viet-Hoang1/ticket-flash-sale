@@ -1,3 +1,4 @@
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Shared.Primitives;
 
 namespace TicketFlashSale.Modules.Events.Data.Entities;

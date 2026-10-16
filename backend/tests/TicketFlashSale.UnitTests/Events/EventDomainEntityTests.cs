@@ -1,3 +1,4 @@
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data.Entities;
 
 namespace TicketFlashSale.UnitTests.Events;

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data;
 using TicketFlashSale.Modules.Events.Data.Entities;
 using Xunit;
@@ -25,21 +26,21 @@ public class EventsDataSeederLogicTests
     }
 
     [Fact]
-    public void CreateSections_ShouldGenerateExactly26BlocksWith10000TotalCapacity()
+    public void CreateSections_ShouldGenerateExactly40BlocksWith10000TotalCapacity()
     {
         Guid venueId = EventsDataSeeder.FlagshipVenueId;
 
         List<Section> sections = EventsDataSeeder.CreateSections(venueId);
 
-        sections.Should().HaveCount(26);
+        sections.Should().HaveCount(40);
         sections.Sum(s => s.Capacity).Should().Be(10_000);
         sections.Should().AllSatisfy(s => s.VenueId.Should().Be(venueId));
-        sections.Select(s => s.DisplayOrder).Should().BeEquivalentTo(Enumerable.Range(1, 26));
+        sections.Select(s => s.DisplayOrder).Should().BeEquivalentTo(Enumerable.Range(1, 40));
 
-        sections.Count(s => s.Name.StartsWith("VIP-A", StringComparison.Ordinal) || s.Name.StartsWith("Stand A", StringComparison.Ordinal)).Should().Be(6);
-        sections.Count(s => s.Name.StartsWith("Stand B", StringComparison.Ordinal)).Should().Be(6);
-        sections.Count(s => s.Name.StartsWith("Stand C", StringComparison.Ordinal)).Should().Be(5);
-        sections.Count(s => s.Name.StartsWith("Stand D", StringComparison.Ordinal)).Should().Be(5);
+        sections.Count(s => s.Name.StartsWith("VIP-A", StringComparison.Ordinal) || s.Name.StartsWith("Stand A", StringComparison.Ordinal)).Should().Be(12);
+        sections.Count(s => s.Name.StartsWith("Stand B", StringComparison.Ordinal)).Should().Be(12);
+        sections.Count(s => s.Name.StartsWith("Stand C", StringComparison.Ordinal)).Should().Be(6);
+        sections.Count(s => s.Name.StartsWith("Stand D", StringComparison.Ordinal)).Should().Be(6);
         sections.Count(s => s.Name.StartsWith("Corner", StringComparison.Ordinal)).Should().Be(4);
     }
 
@@ -67,8 +68,12 @@ public class EventsDataSeederLogicTests
 
         foreach (Section section in sections)
         {
-            int seatsInSection = physicalSeats.Count(s => s.SectionId == section.Id);
-            seatsInSection.Should().Be(section.Capacity);
+            var sectionSeats = physicalSeats.Where(s => s.SectionId == section.Id).ToList();
+            sectionSeats.Should().HaveCount(section.Capacity);
+
+            int expectedSide = (int)Math.Sqrt(section.Capacity);
+            sectionSeats.Select(s => s.RowLabel).Distinct().Should().HaveCount(expectedSide);
+            sectionSeats.Select(s => s.SeatNumber).Distinct().Should().HaveCount(expectedSide);
         }
     }
 
@@ -115,10 +120,10 @@ public class EventsDataSeederLogicTests
         var flagshipTiers = tiers.Where(t => t.EventId == EventsDataSeeder.FlagshipEventId).ToList();
         flagshipTiers.Should().HaveCount(4);
         flagshipTiers.Select(t => t.Name).Should().Contain(["VIP", "CAT 1", "CAT 2", "Standard"]);
-        flagshipTiers.Single(t => t.Name == "VIP").Price.Should().Be(3_500_000m);
-        flagshipTiers.Single(t => t.Name == "CAT 1").Price.Should().Be(2_200_000m);
-        flagshipTiers.Single(t => t.Name == "CAT 2").Price.Should().Be(1_500_000m);
-        flagshipTiers.Single(t => t.Name == "Standard").Price.Should().Be(800_000m);
+        flagshipTiers.Single(t => t.Name == "VIP").Price.Should().Be(150.00m);
+        flagshipTiers.Single(t => t.Name == "CAT 1").Price.Should().Be(100.00m);
+        flagshipTiers.Single(t => t.Name == "CAT 2").Price.Should().Be(60.00m);
+        flagshipTiers.Single(t => t.Name == "Standard").Price.Should().Be(35.00m);
 
         tiers.Count.Should().Be(4 + (49 * 2));
     }
@@ -153,9 +158,15 @@ public class EventsDataSeederLogicTests
             EventsDataSeeder.FlagshipEventId,
             physicalSeats,
             tiers,
-            _referenceNow);
+            _referenceNow,
+            sections);
 
         flagshipSeats.Should().HaveCount(10_000);
+
+        flagshipSeats
+            .GroupBy(s => s.SectionId)
+            .Should()
+            .AllSatisfy(g => g.Select(s => s.TicketTierId).Distinct().Should().HaveCount(1));
 
         int soldCount = flagshipSeats.Count(s => s.Status == EventSeatStatus.Sold);
         int heldCount = flagshipSeats.Count(s => s.Status == EventSeatStatus.Held);

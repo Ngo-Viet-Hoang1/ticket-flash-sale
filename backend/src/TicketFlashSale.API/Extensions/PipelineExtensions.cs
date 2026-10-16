@@ -13,7 +13,8 @@ public static class PipelineExtensions
             cfg.RegisterServicesFromAssemblies(
                 typeof(PipelineExtensions).Assembly,
                 typeof(TicketFlashSale.Shared.Primitives.IIntegrationEvent).Assembly,
-                typeof(TicketFlashSale.Modules.Identity.IdentityModule).Assembly
+                typeof(TicketFlashSale.Modules.Identity.IdentityModule).Assembly,
+                typeof(TicketFlashSale.Modules.Events.EventsModule).Assembly
             );
             cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         });

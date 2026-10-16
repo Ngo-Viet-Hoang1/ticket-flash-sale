@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,7 @@ public static class EventsModule
                 .UseSnakeCaseNamingConvention());
 
         services.AddScoped<EventsDataSeeder>();
+        services.AddValidatorsFromAssembly(typeof(EventsModule).Assembly, includeInternalTypes: true);
 
         return services;
     }
@@ -58,6 +60,14 @@ public static class EventsModule
             return Results.Ok(new { message = "Flagship event inventory reset to Available successfully." });
         })
         .WithName("ResetFlagshipInventory")
+        .WithTags("Testing");
+
+        app.MapPost("/api/test/events/reseed", async (EventsDataSeeder dataSeeder, CancellationToken token) =>
+        {
+            await dataSeeder.ReSeedAsync(token);
+            return Results.Ok(new { message = "Events module database re-seeded successfully with USD prices and normalized showtimes." });
+        })
+        .WithName("ReSeedEventsDatabase")
         .WithTags("Testing");
     }
 

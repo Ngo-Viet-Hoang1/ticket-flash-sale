@@ -1,3 +1,4 @@
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Shared.Primitives;
 
 namespace TicketFlashSale.Modules.Events.Data.Entities;
@@ -10,6 +11,7 @@ internal sealed class Event : Entity<Guid>
     public Guid VenueId { get; set; }
     public Guid OrganizerId { get; set; }
     public EventStatus Status { get; set; } = EventStatus.Draft;
+    public EventCategory Category { get; set; } = EventCategory.Concert;
     public DateTimeOffset EventDate { get; set; }
     public DateTimeOffset SaleStartAt { get; set; }
     public DateTimeOffset SaleEndAt { get; set; }
@@ -30,6 +32,7 @@ internal sealed class Event : Entity<Guid>
         DateTimeOffset eventDate,
         DateTimeOffset saleStartAt,
         DateTimeOffset saleEndAt,
+        EventCategory category = EventCategory.Concert,
         string? bannerUrl = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -52,6 +55,7 @@ internal sealed class Event : Entity<Guid>
         EventDate = eventDate;
         SaleStartAt = saleStartAt;
         SaleEndAt = saleEndAt;
+        Category = category;
         BannerUrl = bannerUrl;
         Status = EventStatus.Draft;
     }
@@ -65,8 +69,9 @@ internal sealed class Event : Entity<Guid>
         DateTimeOffset eventDate,
         DateTimeOffset saleStartAt,
         DateTimeOffset saleEndAt,
+        EventCategory category = EventCategory.Concert,
         string? bannerUrl = null)
-        : this(title, description, venueId, organizerId, eventDate, saleStartAt, saleEndAt, bannerUrl)
+        : this(title, description, venueId, organizerId, eventDate, saleStartAt, saleEndAt, category, bannerUrl)
     {
         Id = id;
     }

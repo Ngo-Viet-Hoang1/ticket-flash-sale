@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data.Entities;
 using TicketFlashSale.Shared.Persistence.ValueGenerators;
 
@@ -37,6 +38,13 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
             .HasMaxLength(30)
             .IsRequired();
 
+        builder.Property(e => e.Category)
+            .HasConversion<string>()
+            .HasMaxLength(50)
+            .HasDefaultValue(EventCategory.Concert)
+            .HasSentinel((EventCategory)0)
+            .IsRequired();
+
         builder.Property(e => e.EventDate)
             .IsRequired();
 
@@ -52,6 +60,7 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(e => e.UpdatedAt);
 
         builder.HasIndex(e => new { e.Status, e.SaleStartAt, e.SaleEndAt });
+        builder.HasIndex(e => new { e.Category, e.Status, e.EventDate });
         builder.HasIndex(e => e.OrganizerId);
 
         builder.HasMany(e => e.TicketTiers)
