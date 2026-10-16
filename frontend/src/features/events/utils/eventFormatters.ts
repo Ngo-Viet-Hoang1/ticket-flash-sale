@@ -99,18 +99,33 @@ export function formatSaleCountdown(
   })}`;
 }
 
+export function formatCountdown(ms: number): string {
+  const totalSec = Math.floor(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = String(Math.floor((totalSec % 86400) / 3600)).padStart(2, "0");
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  if (d > 0) return `${d}d ${h}:${m}:${s}`;
+  return `${h}:${m}:${s}`;
+}
+
+export function isSectionSoldOut(eventStatus: EventStatus, availableSeats: number): boolean {
+  return (
+    eventStatus === EVENT_STATUS.SoldOut ||
+    (eventStatus !== EVENT_STATUS.Published && availableSeats === 0)
+  );
+}
+
+export function getSectionTierColor(
+  startingPrice: number | null,
+  ticketTiers: TicketTierDetails[]
+): string | null {
+  if (startingPrice === null) return null;
+  return ticketTiers.find((t) => t.price === startingPrice)?.colorCode ?? null;
+}
+
 export function getSectionAvailabilityLabel(isUpcoming: boolean, isSoldOut: boolean): string {
   if (isSoldOut) return "Sold Out";
   if (isUpcoming) return "Upcoming";
   return "Available";
-}
-
-export function buildPriceToTierMap(
-  ticketTiers: TicketTierDetails[]
-): Map<number, TicketTierDetails> {
-  const map = new Map<number, TicketTierDetails>();
-  for (const tier of ticketTiers) {
-    map.set(tier.price, tier);
-  }
-  return map;
 }
