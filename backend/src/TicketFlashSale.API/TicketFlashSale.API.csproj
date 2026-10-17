@@ -21,10 +21,8 @@
     <ProjectReference Include="..\Shared\TicketFlashSale.Shared\TicketFlashSale.Shared.csproj" />
     <ProjectReference Include="..\Modules\Identity\TicketFlashSale.Modules.Identity\TicketFlashSale.Modules.Identity.csproj" />
     <ProjectReference Include="..\Modules\Events\TicketFlashSale.Modules.Events\TicketFlashSale.Modules.Events.csproj" />
-    <ProjectReference Include="..\Modules\Reservations\TicketFlashSale.Modules.Reservations\TicketFlashSale.Modules.Reservations.csproj" />
-    <ProjectReference Include="..\Modules\Orders\TicketFlashSale.Modules.Orders\TicketFlashSale.Modules.Orders.csproj" />
+    <ProjectReference Include="..\Modules\Booking\TicketFlashSale.Modules.Booking\TicketFlashSale.Modules.Booking.csproj" />
     <ProjectReference Include="..\Modules\Payments\TicketFlashSale.Modules.Payments\TicketFlashSale.Modules.Payments.csproj" />
-    <ProjectReference Include="..\Modules\Tickets\TicketFlashSale.Modules.Tickets\TicketFlashSale.Modules.Tickets.csproj" />
   </ItemGroup>
 
 </Project>

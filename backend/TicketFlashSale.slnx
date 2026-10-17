@@ -3,23 +3,17 @@
     <Project Path="src/TicketFlashSale.API/TicketFlashSale.API.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Booking/">
+    <Project Path="src/Modules/Booking/TicketFlashSale.Modules.Booking/TicketFlashSale.Modules.Booking.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Events/">
     <Project Path="src/Modules/Events/TicketFlashSale.Modules.Events/TicketFlashSale.Modules.Events.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/TicketFlashSale.Modules.Identity/TicketFlashSale.Modules.Identity.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/Orders/">
-    <Project Path="src/Modules/Orders/TicketFlashSale.Modules.Orders/TicketFlashSale.Modules.Orders.csproj" />
-  </Folder>
   <Folder Name="/src/Modules/Payments/">
     <Project Path="src/Modules/Payments/TicketFlashSale.Modules.Payments/TicketFlashSale.Modules.Payments.csproj" />
-  </Folder>
-  <Folder Name="/src/Modules/Reservations/">
-    <Project Path="src/Modules/Reservations/TicketFlashSale.Modules.Reservations/TicketFlashSale.Modules.Reservations.csproj" />
-  </Folder>
-  <Folder Name="/src/Modules/Tickets/">
-    <Project Path="src/Modules/Tickets/TicketFlashSale.Modules.Tickets/TicketFlashSale.Modules.Tickets.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/TicketFlashSale.Shared/TicketFlashSale.Shared.csproj" />

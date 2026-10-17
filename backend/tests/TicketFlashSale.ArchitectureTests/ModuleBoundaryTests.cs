@@ -19,10 +19,8 @@ public class ModuleBoundaryTests
     [
         ("Identity", Assembly.Load("TicketFlashSale.Modules.Identity")),
         ("Events", Assembly.Load("TicketFlashSale.Modules.Events")),
-        ("Reservations", Assembly.Load("TicketFlashSale.Modules.Reservations")),
-        ("Orders", Assembly.Load("TicketFlashSale.Modules.Orders")),
-        ("Payments", Assembly.Load("TicketFlashSale.Modules.Payments")),
-        ("Tickets", Assembly.Load("TicketFlashSale.Modules.Tickets"))
+        ("Booking", Assembly.Load("TicketFlashSale.Modules.Booking")),
+        ("Payments", Assembly.Load("TicketFlashSale.Modules.Payments"))
     ];
 
     [Fact]
