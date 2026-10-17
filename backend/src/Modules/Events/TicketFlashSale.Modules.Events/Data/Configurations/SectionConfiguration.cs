@@ -43,10 +43,5 @@ internal sealed class SectionConfiguration : IEntityTypeConfiguration<Section>
             .WithOne(st => st.Section)
             .HasForeignKey(st => st.SectionId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasMany(s => s.EventSeats)
-            .WithOne(es => es.Section)
-            .HasForeignKey(es => es.SectionId)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 }

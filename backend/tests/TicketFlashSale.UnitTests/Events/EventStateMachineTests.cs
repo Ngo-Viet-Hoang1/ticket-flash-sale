@@ -225,54 +225,6 @@ public class EventStateMachineTests
         evt.IsOnSale(now.AddDays(2)).Should().BeFalse();
     }
 
-    [Fact]
-    public void EventSeat_HoldExpiration_ExactBoundaries()
-    {
-        DateTimeOffset now = new(2026, 11, 22, 12, 0, 0, TimeSpan.Zero);
-        DateTimeOffset holdExpiration = now.AddMinutes(10);
-
-        EventSeat seat = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        seat.Hold(Guid.NewGuid(), holdExpiration);
-
-        // Before expiration
-        seat.IsHoldExpired(holdExpiration.AddSeconds(-1)).Should().BeFalse();
-
-        // Exact expiration moment
-        seat.IsHoldExpired(holdExpiration).Should().BeTrue();
-
-        // After expiration
-        seat.IsHoldExpired(holdExpiration.AddSeconds(1)).Should().BeTrue();
-
-        // Available seat never considered expired
-        seat.Release();
-        seat.IsHoldExpired(holdExpiration.AddSeconds(10)).Should().BeFalse();
-    }
-
-    [Fact]
-    public void EventSeat_AtomicCAS_Version_IncrementsMonotonically()
-    {
-        EventSeat seat = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        seat.Version.Should().Be(0u);
-
-        Guid user1 = Guid.NewGuid();
-        Guid user2 = Guid.NewGuid();
-        DateTimeOffset holdUntil = DateTimeOffset.UtcNow.AddMinutes(10);
-
-        seat.Hold(user1, holdUntil);
-        seat.Version.Should().Be(1u);
-
-        seat.Release();
-        seat.Version.Should().Be(2u);
-
-        seat.Hold(user2, holdUntil);
-        seat.Version.Should().Be(3u);
-
-        seat.Confirm();
-        seat.Version.Should().Be(4u);
-        seat.Status.Should().Be(EventSeatStatus.Sold);
-        seat.HoldUntil.Should().BeNull();
-    }
-
     [Theory]
     [InlineData(EventStatus.Draft)]
     [InlineData(EventStatus.Cancelled)]

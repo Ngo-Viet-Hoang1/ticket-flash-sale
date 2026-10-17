@@ -107,83 +107,6 @@ namespace TicketFlashSale.Modules.Events.Migrations
                     b.ToTable("events", "events");
                 });
 
-            modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.EventSeat", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<Guid>("EventId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("event_id");
-
-                    b.Property<Guid?>("HeldBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("held_by");
-
-                    b.Property<DateTimeOffset?>("HoldUntil")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("hold_until");
-
-                    b.Property<Guid>("SeatId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("seat_id");
-
-                    b.Property<Guid>("SectionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("section_id");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("status");
-
-                    b.Property<Guid>("TicketTierId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("ticket_tier_id");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<long>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasDefaultValue(0L)
-                        .HasColumnName("version");
-
-                    b.HasKey("Id")
-                        .HasName("pk_event_seats");
-
-                    b.HasIndex("SeatId")
-                        .HasDatabaseName("ix_event_seats_seat_id");
-
-                    b.HasIndex("SectionId")
-                        .HasDatabaseName("ix_event_seats_section_id");
-
-                    b.HasIndex("TicketTierId")
-                        .HasDatabaseName("ix_event_seats_ticket_tier_id");
-
-                    b.HasIndex("EventId", "SeatId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_event_seats_event_id_seat_id");
-
-                    b.HasIndex("Status", "HoldUntil")
-                        .HasDatabaseName("ix_event_seats_status_hold_until");
-
-                    b.HasIndex("EventId", "SectionId", "Status")
-                        .HasDatabaseName("ix_event_seats_event_id_section_id_status");
-
-                    b.ToTable("event_seats", "events");
-                });
-
             modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Seat", b =>
                 {
                     b.Property<Guid>("Id")
@@ -381,45 +304,6 @@ namespace TicketFlashSale.Modules.Events.Migrations
                     b.Navigation("Venue");
                 });
 
-            modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.EventSeat", b =>
-                {
-                    b.HasOne("TicketFlashSale.Modules.Events.Data.Entities.Event", "Event")
-                        .WithMany("EventSeats")
-                        .HasForeignKey("EventId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_event_seats_events_event_id");
-
-                    b.HasOne("TicketFlashSale.Modules.Events.Data.Entities.Seat", "Seat")
-                        .WithMany("EventSeats")
-                        .HasForeignKey("SeatId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_event_seats_seats_seat_id");
-
-                    b.HasOne("TicketFlashSale.Modules.Events.Data.Entities.Section", "Section")
-                        .WithMany("EventSeats")
-                        .HasForeignKey("SectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_event_seats_sections_section_id");
-
-                    b.HasOne("TicketFlashSale.Modules.Events.Data.Entities.TicketTier", "TicketTier")
-                        .WithMany("EventSeats")
-                        .HasForeignKey("TicketTierId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_event_seats_ticket_tiers_ticket_tier_id");
-
-                    b.Navigation("Event");
-
-                    b.Navigation("Seat");
-
-                    b.Navigation("Section");
-
-                    b.Navigation("TicketTier");
-                });
-
             modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Seat", b =>
                 {
                     b.HasOne("TicketFlashSale.Modules.Events.Data.Entities.Section", "Section")
@@ -458,26 +342,12 @@ namespace TicketFlashSale.Modules.Events.Migrations
 
             modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Event", b =>
                 {
-                    b.Navigation("EventSeats");
-
                     b.Navigation("TicketTiers");
-                });
-
-            modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Seat", b =>
-                {
-                    b.Navigation("EventSeats");
                 });
 
             modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Section", b =>
                 {
-                    b.Navigation("EventSeats");
-
                     b.Navigation("Seats");
-                });
-
-            modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.TicketTier", b =>
-                {
-                    b.Navigation("EventSeats");
                 });
 
             modelBuilder.Entity("TicketFlashSale.Modules.Events.Data.Entities.Venue", b =>

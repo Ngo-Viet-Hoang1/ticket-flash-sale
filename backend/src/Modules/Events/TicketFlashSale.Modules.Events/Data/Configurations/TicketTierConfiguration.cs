@@ -40,10 +40,5 @@ internal sealed class TicketTierConfiguration : IEntityTypeConfiguration<TicketT
 
         builder.HasIndex(tt => new { tt.EventId, tt.Name })
             .IsUnique();
-
-        builder.HasMany(tt => tt.EventSeats)
-            .WithOne(es => es.TicketTier)
-            .HasForeignKey(es => es.TicketTierId)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 }

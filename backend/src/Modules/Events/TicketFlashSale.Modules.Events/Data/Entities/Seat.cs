@@ -9,7 +9,6 @@ internal sealed class Seat : Entity<Guid>
     public int SeatNumber { get; set; }
 
     public Section Section { get; set; } = null!;
-    public ICollection<EventSeat> EventSeats { get; set; } = [];
 
     public Seat()
     {

@@ -18,10 +18,3 @@ public enum EventCategory
     Esports = 4,
     Festival = 5
 }
-
-public enum EventSeatStatus
-{
-    Available = 0,
-    Held = 1,
-    Sold = 2
-}

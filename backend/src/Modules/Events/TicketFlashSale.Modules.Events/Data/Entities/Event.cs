@@ -18,7 +18,6 @@ internal sealed class Event : Entity<Guid>
 
     public Venue Venue { get; set; } = null!;
     public ICollection<TicketTier> TicketTiers { get; set; } = [];
-    public ICollection<EventSeat> EventSeats { get; set; } = [];
 
     public Event()
     {

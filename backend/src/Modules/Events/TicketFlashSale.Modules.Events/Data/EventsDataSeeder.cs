@@ -59,24 +59,6 @@ internal sealed class EventsDataSeeder(
             {
                 logger.LogInformation("Seeded {EventCount} events and ticket tiers.", events.Count);
             }
-
-            List<EventSeat> flagshipSeats = CreateFlagshipEventSeats(flagshipEvent.Id, physicalSeats, ticketTiers, now, sections);
-            
-            foreach (EventSeat[] batch in flagshipSeats.Chunk(2000))
-            {
-                await db.EventSeats.AddRangeAsync(batch, ct);
-                await db.SaveChangesAsync(ct);
-            }
-
-            if (logger.IsEnabled(LogLevel.Information))
-            {
-                logger.LogInformation(
-                    "Successfully seeded Flagship Event inventory: {TotalSeats} EventSeats (Available: {Available}, Held: {Held}, Sold: {Sold}).",
-                    flagshipSeats.Count,
-                    flagshipSeats.Count(s => s.Status == EventSeatStatus.Available),
-                    flagshipSeats.Count(s => s.Status == EventSeatStatus.Held),
-                    flagshipSeats.Count(s => s.Status == EventSeatStatus.Sold));
-            }
         }
         finally
         {
@@ -84,27 +66,40 @@ internal sealed class EventsDataSeeder(
         }
     }
 
-    public async Task ResetFlagshipInventoryAsync(CancellationToken ct = default)
+    public async Task<EventSeedBlueprintDto?> GetFlagshipSeedBlueprintAsync(CancellationToken ct = default)
     {
-        int affected = await db.EventSeats
-            .Where(es => es.EventId == FlagshipEventId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(e => e.Status, EventSeatStatus.Available)
-                .SetProperty(e => e.HeldBy, (Guid?)null)
-                .SetProperty(e => e.HoldUntil, (DateTimeOffset?)null)
-                .SetProperty(e => e.Version, 0u), ct);
+        Event? flagship = await db.Events
+            .AsNoTracking()
+            .Include(e => e.TicketTiers)
+            .FirstOrDefaultAsync(e => e.Id == FlagshipEventId, ct);
 
-        if (logger.IsEnabled(LogLevel.Information))
+        if (flagship is null)
         {
-            logger.LogInformation("Reset flagship inventory for {EventId}: {Count} seats reset to Available.", FlagshipEventId, affected);
+            return null;
         }
+
+        List<Section> sections = await db.Sections
+            .AsNoTracking()
+            .Where(s => s.VenueId == flagship.VenueId)
+            .OrderBy(s => s.DisplayOrder)
+            .ToListAsync(ct);
+
+        List<Seat> physicalSeats = await db.Seats
+            .AsNoTracking()
+            .Where(s => s.Section.VenueId == flagship.VenueId)
+            .OrderBy(s => s.SectionId)
+            .ThenBy(s => s.RowLabel)
+            .ThenBy(s => s.SeatNumber)
+            .ToListAsync(ct);
+
+        return BuildFlagshipSeedBlueprint(flagship, sections, physicalSeats, flagship.TicketTiers);
     }
 
     public async Task ReSeedAsync(CancellationToken ct = default)
     {
         logger.LogWarning("ReSeeding Events module: Truncating existing tables...");
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE TABLE events.event_seats, events.ticket_tiers, events.events, events.seats, events.sections, events.venues RESTART IDENTITY CASCADE;", ct);
+            "TRUNCATE TABLE events.ticket_tiers, events.events, events.seats, events.sections, events.venues RESTART IDENTITY CASCADE;", ct);
         await SeedAsync(ct);
     }
 
@@ -363,27 +358,20 @@ internal sealed class EventsDataSeeder(
         return tiers;
     }
 
-    internal static List<EventSeat> CreateFlagshipEventSeats(
-        Guid eventId,
-        List<Seat> physicalSeats,
-        List<TicketTier> ticketTiers,
-        DateTimeOffset now,
-        List<Section>? sections = null)
+    internal static EventSeedBlueprintDto BuildFlagshipSeedBlueprint(
+        Event evt,
+        IReadOnlyList<Section> sections,
+        IReadOnlyList<Seat> physicalSeats,
+        IEnumerable<TicketTier> ticketTiers)
     {
-        List<EventSeat> eventSeats = new(10_000);
+        List<TicketTier> eventTiers = [.. ticketTiers.Where(t => t.EventId == evt.Id)];
+        TicketTier vipTier = eventTiers.First(t => t.Name == "VIP");
+        TicketTier cat1Tier = eventTiers.First(t => t.Name == "CAT 1");
+        TicketTier cat2Tier = eventTiers.First(t => t.Name == "CAT 2");
+        TicketTier standardTier = eventTiers.First(t => t.Name == "Standard");
 
-        TicketTier vipTier = ticketTiers.First(t => t.EventId == eventId && t.Name == "VIP");
-        TicketTier cat1Tier = ticketTiers.First(t => t.EventId == eventId && t.Name == "CAT 1");
-        TicketTier cat2Tier = ticketTiers.First(t => t.EventId == eventId && t.Name == "CAT 2");
-        TicketTier standardTier = ticketTiers.First(t => t.EventId == eventId && t.Name == "Standard");
-
-        Dictionary<Guid, string> sectionNames = sections?
-            .ToDictionary(s => s.Id, s => s.Name) ?? [];
-
-        int heldTarget = 500;
-        int soldTarget = 300;
-        int heldAssigned = 0;
-        int soldAssigned = 0;
+        Dictionary<Guid, string> sectionNames = sections.ToDictionary(s => s.Id, s => s.Name);
+        List<EventSeatBlueprintDto> seatBlueprints = new(physicalSeats.Count);
 
         foreach (Seat seat in physicalSeats)
         {
@@ -399,22 +387,24 @@ internal sealed class EventsDataSeeder(
                 _ => standardTier
             };
 
-            EventSeat eventSeat = new(eventId, seat.SectionId, seat.Id, assignedTier.Id);
-
-            if (soldAssigned < soldTarget && assignedTier == vipTier)
-            {
-                eventSeat.Confirm();
-                soldAssigned++;
-            }
-            else if (heldAssigned < heldTarget && seat.SeatNumber <= 3)
-            {
-                eventSeat.Hold(Guid.NewGuid(), now.AddMinutes(8));
-                heldAssigned++;
-            }
-
-            eventSeats.Add(eventSeat);
+            seatBlueprints.Add(new EventSeatBlueprintDto(
+                seat.Id,
+                seat.SectionId,
+                secName,
+                seat.RowLabel,
+                seat.SeatNumber,
+                assignedTier.Id,
+                assignedTier.Name,
+                assignedTier.Price));
         }
 
-        return eventSeats;
+        return new EventSeedBlueprintDto(
+            evt.Id,
+            evt.Status,
+            eventTiers.First().Currency,
+            evt.SaleStartAt,
+            evt.SaleEndAt,
+            evt.EventDate,
+            seatBlueprints);
     }
 }

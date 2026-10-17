@@ -16,7 +16,7 @@ public sealed record VenueSummaryDto(
     string Name,
     string City);
 
-public sealed record EventDetailsDto(
+public sealed record EventCatalogDetailsDto(
     Guid Id,
     string Title,
     string Description,
@@ -31,7 +31,7 @@ public sealed record EventDetailsDto(
     string Currency,
     VenueDetailsDto Venue,
     IReadOnlyList<TicketTierDetailsDto> TicketTiers,
-    IReadOnlyList<SectionOverviewDto> Sections);
+    IReadOnlyList<SectionCatalogDto> Sections);
 
 public sealed record VenueDetailsDto(
     Guid Id,
@@ -46,20 +46,11 @@ public sealed record TicketTierDetailsDto(
     decimal Price,
     string? ColorCode);
 
-public sealed record SectionOverviewDto(
+public sealed record SectionCatalogDto(
     Guid SectionId,
     string SectionName,
-    int AvailableSeats,
-    decimal? StartingPrice);
+    int Capacity);
 
-public sealed record SectionSeatMapDto(
+public sealed record EventSectionInfoDto(
     Guid SectionId,
-    string SectionName,
-    IReadOnlyList<SeatItemDto> Seats);
-
-public sealed record SeatItemDto(
-    Guid Id,
-    string Row,
-    int Number,
-    decimal Price,
-    EventSeatStatus Status);
+    string SectionName);

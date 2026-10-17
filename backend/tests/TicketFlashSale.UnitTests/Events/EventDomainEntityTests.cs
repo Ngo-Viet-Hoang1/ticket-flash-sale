@@ -193,52 +193,6 @@ public class EventDomainEntityTests
     }
 
     [Fact]
-    public void EventSeat_Lifecycle_HoldAndReleaseAndConfirm_ShouldUpdateStateAndVersion()
-    {
-        var eventId = Guid.NewGuid();
-        var sectionId = Guid.NewGuid();
-        var seatId = Guid.NewGuid();
-        var tierId = Guid.NewGuid();
-
-        var eventSeat = new EventSeat(eventId, sectionId, seatId, tierId);
-
-        eventSeat.Status.Should().Be(EventSeatStatus.Available);
-        eventSeat.Version.Should().Be(0u);
-        eventSeat.IsAvailable().Should().BeTrue();
-
-        var userId = Guid.NewGuid();
-        var holdUntil = DateTimeOffset.UtcNow.AddMinutes(10);
-
-        // Hold
-        eventSeat.Hold(userId, holdUntil);
-        eventSeat.Status.Should().Be(EventSeatStatus.Held);
-        eventSeat.HeldBy.Should().Be(userId);
-        eventSeat.HoldUntil.Should().Be(holdUntil);
-        eventSeat.Version.Should().Be(1u);
-        eventSeat.IsAvailable().Should().BeFalse();
-        eventSeat.IsHoldExpired(DateTimeOffset.UtcNow).Should().BeFalse();
-        eventSeat.IsHoldExpired(holdUntil.AddSeconds(1)).Should().BeTrue();
-
-        // Release
-        eventSeat.Release();
-        eventSeat.Status.Should().Be(EventSeatStatus.Available);
-        eventSeat.HeldBy.Should().BeNull();
-        eventSeat.HoldUntil.Should().BeNull();
-        eventSeat.Version.Should().Be(2u);
-        eventSeat.IsAvailable().Should().BeTrue();
-
-        // Hold again and Confirm
-        eventSeat.Hold(userId, holdUntil);
-        eventSeat.Version.Should().Be(3u);
-
-        eventSeat.Confirm();
-        eventSeat.Status.Should().Be(EventSeatStatus.Sold);
-        eventSeat.HoldUntil.Should().BeNull();
-        eventSeat.Version.Should().Be(4u);
-        eventSeat.IsAvailable().Should().BeFalse();
-    }
-
-    [Fact]
     public void Event_SaleStartEqualsSaleEnd_ShouldThrowArgumentException()
     {
         var now = DateTimeOffset.UtcNow;
@@ -277,16 +231,8 @@ public class EventDomainEntityTests
 
         var section = new Section(venue.Id, "Section", 1, 100);
         section.Seats.Should().NotBeNull().And.BeEmpty();
-        section.EventSeats.Should().NotBeNull().And.BeEmpty();
-
-        var seat = new Seat(section.Id, "A", 1);
-        seat.EventSeats.Should().NotBeNull().And.BeEmpty();
 
         var evt = new Event("Title", "Desc", venue.Id, Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(5), DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(2));
         evt.TicketTiers.Should().NotBeNull().And.BeEmpty();
-        evt.EventSeats.Should().NotBeNull().And.BeEmpty();
-
-        var tier = new TicketTier(evt.Id, "Tier", 100m);
-        tier.EventSeats.Should().NotBeNull().And.BeEmpty();
     }
 }

@@ -32,10 +32,5 @@ internal sealed class SeatConfiguration : IEntityTypeConfiguration<Seat>
 
         builder.HasIndex(s => new { s.SectionId, s.RowLabel, s.SeatNumber })
             .IsUnique();
-
-        builder.HasMany(s => s.EventSeats)
-            .WithOne(es => es.Seat)
-            .HasForeignKey(es => es.SeatId)
-            .OnDelete(DeleteBehavior.Restrict);
     }
 }

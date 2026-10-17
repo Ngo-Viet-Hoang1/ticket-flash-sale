@@ -67,10 +67,5 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
             .WithOne(tt => tt.Event)
             .HasForeignKey(tt => tt.EventId)
             .OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasMany(e => e.EventSeats)
-            .WithOne(es => es.Event)
-            .HasForeignKey(es => es.EventId)
-            .OnDelete(DeleteBehavior.Cascade);
     }
 }

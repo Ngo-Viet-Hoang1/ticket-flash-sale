@@ -129,7 +129,7 @@ public class EventsDataSeederLogicTests
     }
 
     [Fact]
-    public void CreateFlagshipEventSeats_ShouldDistributeAvailableHeldAndSoldAccurately()
+    public void BuildFlagshipSeedBlueprint_ShouldAssignTiersPerSectionAccurately()
     {
         Guid venueId = EventsDataSeeder.FlagshipVenueId;
         List<Section> sections = EventsDataSeeder.CreateSections(venueId);
@@ -147,6 +147,7 @@ public class EventsDataSeederLogicTests
         }
 
         List<Event> events = EventsDataSeeder.CreateEventsCatalog(venueId, _referenceNow);
+        Event flagship = events.Single(e => e.Id == EventsDataSeeder.FlagshipEventId);
         List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events, EventsDataSeeder.FlagshipEventId);
         foreach (TicketTier tier in tiers)
         {
@@ -154,44 +155,18 @@ public class EventsDataSeederLogicTests
                 .SetValue(tier, Guid.NewGuid());
         }
 
-        List<EventSeat> flagshipSeats = EventsDataSeeder.CreateFlagshipEventSeats(
-            EventsDataSeeder.FlagshipEventId,
+        EventSeedBlueprintDto blueprint = EventsDataSeeder.BuildFlagshipSeedBlueprint(
+            flagship,
+            sections,
             physicalSeats,
-            tiers,
-            _referenceNow,
-            sections);
+            tiers);
 
-        flagshipSeats.Should().HaveCount(10_000);
-
-        flagshipSeats
+        blueprint.EventId.Should().Be(EventsDataSeeder.FlagshipEventId);
+        blueprint.Currency.Should().Be("USD");
+        blueprint.Seats.Should().HaveCount(10_000);
+        blueprint.Seats
             .GroupBy(s => s.SectionId)
             .Should()
             .AllSatisfy(g => g.Select(s => s.TicketTierId).Distinct().Should().HaveCount(1));
-
-        int soldCount = flagshipSeats.Count(s => s.Status == EventSeatStatus.Sold);
-        int heldCount = flagshipSeats.Count(s => s.Status == EventSeatStatus.Held);
-        int availableCount = flagshipSeats.Count(s => s.Status == EventSeatStatus.Available);
-
-        soldCount.Should().Be(300);
-        heldCount.Should().Be(500);
-        availableCount.Should().Be(9_200);
-
-        (soldCount + heldCount + availableCount).Should().Be(10_000);
-
-        flagshipSeats.Where(s => s.Status == EventSeatStatus.Held)
-            .Should().AllSatisfy(s =>
-            {
-                s.HeldBy.Should().NotBeNull();
-                s.HoldUntil.Should().BeAfter(_referenceNow);
-                s.Version.Should().Be(1u);
-            });
-
-        flagshipSeats.Where(s => s.Status == EventSeatStatus.Available)
-            .Should().AllSatisfy(s =>
-            {
-                s.HeldBy.Should().BeNull();
-                s.HoldUntil.Should().BeNull();
-                s.Version.Should().Be(0u);
-            });
     }
 }

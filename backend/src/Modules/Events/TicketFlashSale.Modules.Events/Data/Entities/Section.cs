@@ -12,7 +12,6 @@ internal sealed class Section : Entity<Guid>
 
     public Venue Venue { get; set; } = null!;
     public ICollection<Seat> Seats { get; set; } = [];
-    public ICollection<EventSeat> EventSeats { get; set; } = [];
 
     public Section()
     {

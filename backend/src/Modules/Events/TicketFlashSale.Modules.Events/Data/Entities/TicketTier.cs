@@ -11,7 +11,6 @@ internal sealed class TicketTier : Entity<Guid>
     public string Currency { get; private set; } = "USD";
 
     public Event Event { get; set; } = null!;
-    public ICollection<EventSeat> EventSeats { get; set; } = [];
 
     public TicketTier()
     {

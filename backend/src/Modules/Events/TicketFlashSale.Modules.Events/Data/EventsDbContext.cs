@@ -12,7 +12,6 @@ internal sealed class EventsDbContext(DbContextOptions<EventsDbContext> options)
     public DbSet<Seat> Seats => Set<Seat>();
     public DbSet<Event> Events => Set<Event>();
     public DbSet<TicketTier> TicketTiers => Set<TicketTier>();
-    public DbSet<EventSeat> EventSeats => Set<EventSeat>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
