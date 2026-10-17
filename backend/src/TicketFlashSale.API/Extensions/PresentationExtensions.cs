@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
+using TicketFlashSale.API.HealthChecks;
 using TicketFlashSale.API.Middleware;
 
 namespace TicketFlashSale.API.Extensions;
@@ -57,7 +58,8 @@ public static class PresentationExtensions
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
-        services.AddHealthChecks();
+        services.AddHealthChecks()
+            .AddCheck<PostgresHealthCheck>("postgresql", tags: ["ready"]);
 
         return services;
     }
