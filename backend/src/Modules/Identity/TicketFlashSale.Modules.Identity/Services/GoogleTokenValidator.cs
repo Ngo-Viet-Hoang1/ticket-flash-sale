@@ -13,13 +13,20 @@ internal sealed class GoogleTokenValidator(
 {
     public async Task<GoogleUserPayload> ValidateAsync(string idToken, CancellationToken ct = default)
     {
-        string clientId = options.Value.ClientId;
+        ct.ThrowIfCancellationRequested();
 
-        var validationSettings = new GoogleJsonWebSignature.ValidationSettings();
-        if (!string.IsNullOrWhiteSpace(clientId))
+        string clientId = options.Value.ClientId;
+        if (string.IsNullOrWhiteSpace(clientId))
         {
-            validationSettings.Audience = [clientId];
+            throw new ServiceUnavailableException(
+                "Auth.GoogleNotConfigured",
+                "Google authentication is not configured.");
         }
+
+        var validationSettings = new GoogleJsonWebSignature.ValidationSettings
+        {
+            Audience = [clientId]
+        };
 
         try
         {
@@ -38,12 +45,12 @@ internal sealed class GoogleTokenValidator(
                 IdentityErrorCodes.InvalidCredentials,
                 "Google ID token is invalid, expired, or was not issued for this application.");
         }
-        catch (Exception ex) when (ex is not UnauthorizedException)
+        catch (Exception ex) when (ex is not UnauthorizedException && ex is not ServiceUnavailableException && ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Unexpected error validating Google ID token: {Message}", ex.Message);
-            throw new UnauthorizedException(
-                IdentityErrorCodes.InvalidCredentials,
-                "Failed to verify authentication with Google.");
+            throw new ServiceUnavailableException(
+                "Auth.GoogleUnavailable",
+                "Unable to verify authentication with Google at this time.");
         }
     }
 }

@@ -85,6 +85,14 @@ public sealed class GlobalExceptionHandler(
                 problemDetails.Extensions["code"] = unauthorizedEx.Code;
                 break;
 
+            case ServiceUnavailableException unavailableEx:
+                problemDetails.Status = StatusCodes.Status503ServiceUnavailable;
+                problemDetails.Title = "Service Unavailable";
+                problemDetails.Type = "https://tools.ietf.org/html/rfc7231#section-6.6.4";
+                problemDetails.Detail = unavailableEx.Message;
+                problemDetails.Extensions["code"] = unavailableEx.Code;
+                break;
+
             default:
                 problemDetails.Status = StatusCodes.Status500InternalServerError;
                 problemDetails.Title = "Internal Server Error";
