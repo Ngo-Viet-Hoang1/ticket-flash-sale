@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 using TicketFlashSale.API.Extensions;
+using TicketFlashSale.Modules.Booking;
 using TicketFlashSale.Modules.Events;
 using TicketFlashSale.Modules.Identity;
 
@@ -16,18 +18,15 @@ builder.Services.AddApiDocumentation();
 // MediatR & MassTransit
 builder.Services.AddApplicationPipelines();
 
-// Module Registrations (Modular Monolith)
+// Module Registrations (Modular Monolith - 4 Bounded Contexts)
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddEventsModule(builder.Configuration);
-// builder.Services.AddReservationsModule(builder.Configuration);
-// builder.Services.AddOrdersModule(builder.Configuration);
+builder.Services.AddBookingModule(builder.Configuration);
 // builder.Services.AddPaymentsModule(builder.Configuration);
-// builder.Services.AddTicketsModule(builder.Configuration);
 
 WebApplication app = builder.Build();
 
-await app.UseIdentityDevelopmentSetupAsync();
-await app.UseEventsDevelopmentSetupAsync();
+await app.UseDevelopmentModuleSetupAsync();
 
 // Correlation ID Tracking 
 app.Use(async (context, next) =>
@@ -73,8 +72,8 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
-app.MapHealthChecks("/healthz/live");
-app.MapHealthChecks("/healthz/ready");
+app.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.Run();
 

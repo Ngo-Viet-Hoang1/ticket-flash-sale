@@ -1,11 +1,9 @@
 using FluentValidation;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using TicketFlashSale.Modules.Identity.Data;
 using TicketFlashSale.Modules.Identity.Data.Entities;
 using TicketFlashSale.Modules.Identity.Features.Common;
@@ -69,19 +67,11 @@ public static class IdentityModule
         return services;
     }
 
-    public static async Task UseIdentityDevelopmentSetupAsync(
-        this WebApplication app,
+    public static async Task SeedIdentityAsync(
+        this IServiceProvider services,
         CancellationToken ct = default)
     {
-        if (!app.Environment.IsDevelopment() || EF.IsDesignTime)
-        {
-            return;
-        }
-
-        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
-        IdentityDbContext db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        await db.Database.MigrateAsync(ct);
-
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
         IdentityDataSeeder seeder = scope.ServiceProvider.GetRequiredService<IdentityDataSeeder>();
         await seeder.SeedAsync(ct);
     }
