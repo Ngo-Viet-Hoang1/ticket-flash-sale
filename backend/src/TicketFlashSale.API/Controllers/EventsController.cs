@@ -2,11 +2,11 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using TicketFlashSale.API.Contracts;
 using TicketFlashSale.API.Extensions;
+using TicketFlashSale.API.Services;
 using TicketFlashSale.Modules.Events.Contracts;
-using TicketFlashSale.Modules.Events.Features.GetEventDetails;
 using TicketFlashSale.Modules.Events.Features.GetEvents;
-using TicketFlashSale.Modules.Events.Features.GetSectionSeats;
 using TicketFlashSale.Shared.Pagination;
 
 namespace TicketFlashSale.API.Controllers;
@@ -14,7 +14,9 @@ namespace TicketFlashSale.API.Controllers;
 [ApiController]
 [Route("api/v1/events")]
 [EnableRateLimiting(RateLimitingExtensions.PublicReadPolicyName)]
-public sealed class EventsController(ISender sender) : ControllerBase
+public sealed class EventsController(
+    ISender sender,
+    EventCompositionService eventComposition) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
@@ -26,7 +28,7 @@ public sealed class EventsController(ISender sender) : ControllerBase
     [AllowAnonymous]
     [ProducesResponseType<EventDetailsDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetEventDetails([FromRoute] Guid id, CancellationToken ct)
-        => Ok(await sender.Send(new GetEventDetailsQuery(id), ct));
+        => Ok(await eventComposition.GetEventDetailsAsync(id, ct));
 
     [HttpGet("{id:guid}/sections/{sectionId:guid}/seats")]
     [AllowAnonymous]
@@ -35,5 +37,5 @@ public sealed class EventsController(ISender sender) : ControllerBase
         [FromRoute] Guid id,
         [FromRoute] Guid sectionId,
         CancellationToken ct)
-        => Ok(await sender.Send(new GetSectionSeatsQuery(id, sectionId), ct));
+        => Ok(await eventComposition.GetSectionSeatsAsync(id, sectionId, ct));
 }

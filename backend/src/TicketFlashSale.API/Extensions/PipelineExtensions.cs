@@ -14,7 +14,8 @@ public static class PipelineExtensions
                 typeof(PipelineExtensions).Assembly,
                 typeof(TicketFlashSale.Shared.Primitives.IIntegrationEvent).Assembly,
                 typeof(TicketFlashSale.Modules.Identity.IdentityModule).Assembly,
-                typeof(TicketFlashSale.Modules.Events.EventsModule).Assembly
+                typeof(TicketFlashSale.Modules.Events.EventsModule).Assembly,
+                typeof(TicketFlashSale.Modules.Booking.BookingModule).Assembly
             );
             cfg.AddBehavior(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         });

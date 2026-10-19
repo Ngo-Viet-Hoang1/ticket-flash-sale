@@ -1,16 +1,16 @@
 using FluentValidation.TestHelper;
-using TicketFlashSale.Modules.Events.Features.GetSectionSeats;
+using TicketFlashSale.Modules.Events.Features.GetEventSectionInfo;
 
 namespace TicketFlashSale.UnitTests.Events;
 
-public class GetSectionSeatsQueryValidatorTests
+public class GetEventSectionInfoQueryValidatorTests
 {
-    private readonly GetSectionSeatsQueryValidator _validator = new();
+    private readonly GetEventSectionInfoQueryValidator _validator = new();
 
     [Fact]
     public void Validate_WhenValidIdsProvided_ShouldPassValidation()
     {
-        var query = new GetSectionSeatsQuery(Guid.NewGuid(), Guid.NewGuid());
+        var query = new GetEventSectionInfoQuery(Guid.NewGuid(), Guid.NewGuid());
 
         var result = _validator.TestValidate(query);
 
@@ -20,7 +20,7 @@ public class GetSectionSeatsQueryValidatorTests
     [Fact]
     public void Validate_WhenEventIdIsEmpty_ShouldHaveValidationError()
     {
-        var query = new GetSectionSeatsQuery(Guid.Empty, Guid.NewGuid());
+        var query = new GetEventSectionInfoQuery(Guid.Empty, Guid.NewGuid());
 
         var result = _validator.TestValidate(query);
 
@@ -31,7 +31,7 @@ public class GetSectionSeatsQueryValidatorTests
     [Fact]
     public void Validate_WhenSectionIdIsEmpty_ShouldHaveValidationError()
     {
-        var query = new GetSectionSeatsQuery(Guid.NewGuid(), Guid.Empty);
+        var query = new GetEventSectionInfoQuery(Guid.NewGuid(), Guid.Empty);
 
         var result = _validator.TestValidate(query);
 

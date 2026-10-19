@@ -8,7 +8,7 @@ using TicketFlashSale.Shared.Exceptions;
 
 namespace TicketFlashSale.Modules.Events.Features.GetEventDetails;
 
-public sealed record GetEventDetailsQuery(Guid Id) : IRequest<EventDetailsDto>;
+public sealed record GetEventDetailsQuery(Guid Id) : IRequest<EventCatalogDetailsDto>;
 
 internal sealed class GetEventDetailsQueryValidator : AbstractValidator<GetEventDetailsQuery>
 {
@@ -22,9 +22,9 @@ internal sealed class GetEventDetailsQueryValidator : AbstractValidator<GetEvent
 
 internal sealed class GetEventDetailsQueryHandler(
     EventsDbContext db,
-    TimeProvider timeProvider) : IRequestHandler<GetEventDetailsQuery, EventDetailsDto>
+    TimeProvider timeProvider) : IRequestHandler<GetEventDetailsQuery, EventCatalogDetailsDto>
 {
-    public async Task<EventDetailsDto> Handle(GetEventDetailsQuery request, CancellationToken ct)
+    public async Task<EventCatalogDetailsDto> Handle(GetEventDetailsQuery request, CancellationToken ct)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
 
@@ -62,23 +62,11 @@ internal sealed class GetEventDetailsQueryHandler(
             throw new NotFoundException("Event.NotFound", $"Event with ID '{request.Id}' was not found.");
         }
 
-        var sections = await db.Sections
+        List<SectionCatalogDto> sections = await db.Sections
             .AsNoTracking()
             .Where(s => s.VenueId == eventData.VenueId)
             .OrderBy(s => s.DisplayOrder)
-            .Select(s => new SectionProjection(s.Id, s.Name, s.Capacity))
-            .ToListAsync(ct);
-
-        var seatStats = await db.EventSeats
-            .AsNoTracking()
-            .Where(es => es.EventId == request.Id)
-            .GroupBy(es => new { es.SectionId, es.TicketTierId })
-            .Select(g => new SeatStatProjection(
-                g.Key.SectionId,
-                g.Key.TicketTierId,
-                g.Count(es =>
-                    es.Status == EventSeatStatus.Available ||
-                    (es.Status == EventSeatStatus.Held && es.HoldUntil <= now))))
+            .Select(s => new SectionCatalogDto(s.Id, s.Name, s.Capacity))
             .ToListAsync(ct);
 
         EventStatus effectiveStatus = Event.ResolveEffectiveStatus(
@@ -88,13 +76,7 @@ internal sealed class GetEventDetailsQueryHandler(
             eventData.SaleEndAt,
             eventData.EventDate);
 
-        List<SectionOverviewDto> sectionDtos = BuildSectionOverviews(
-            sections,
-            seatStats,
-            eventData.TicketTiers,
-            effectiveStatus);
-
-        return new EventDetailsDto(
+        return new EventCatalogDetailsDto(
             eventData.Id,
             eventData.Title,
             eventData.Description,
@@ -109,47 +91,6 @@ internal sealed class GetEventDetailsQueryHandler(
             eventData.Currency,
             eventData.Venue,
             eventData.TicketTiers,
-            sectionDtos);
+            sections);
     }
-
-    private static List<SectionOverviewDto> BuildSectionOverviews(
-        List<SectionProjection> sections,
-        List<SeatStatProjection> seatStats,
-        List<TicketTierDetailsDto> ticketTiers,
-        EventStatus effectiveStatus)
-    {
-        Dictionary<Guid, decimal> tierPrices = ticketTiers.ToDictionary(t => t.Id, t => t.Price);
-
-        var statsBySection = seatStats
-            .GroupBy(s => s.SectionId)
-            .ToDictionary(
-                g => g.Key,
-                g => (
-                    AvailableSeats: g.Sum(x => x.AvailableSeats),
-                    StartingPrice: g
-                        .Where(x => tierPrices.ContainsKey(x.TicketTierId))
-                        .Min(x => (decimal?)tierPrices[x.TicketTierId])
-                ));
-
-        List<SectionOverviewDto> result = new(sections.Count);
-
-        foreach (SectionProjection sec in sections)
-        {
-            if (statsBySection.TryGetValue(sec.Id, out var stats))
-            {
-                result.Add(new SectionOverviewDto(sec.Id, sec.Name, stats.AvailableSeats, stats.StartingPrice));
-            }
-            else
-            {
-                int fallbackAvailable = effectiveStatus == EventStatus.Published ? sec.Capacity : 0;
-                result.Add(new SectionOverviewDto(sec.Id, sec.Name, fallbackAvailable, StartingPrice: null));
-            }
-        }
-
-        return result;
-    }
-
-    private sealed record SectionProjection(Guid Id, string Name, int Capacity);
-
-    private sealed record SeatStatProjection(Guid SectionId, Guid TicketTierId, int AvailableSeats);
 }
