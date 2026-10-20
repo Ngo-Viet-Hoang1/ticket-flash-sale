@@ -18,6 +18,11 @@ appsettings.*.local.json
 .env.*
 !.env.example
 
+# Java / Maven
+**/backend-java
+**/target/
+*.class
+
 # Node
 **/node_modules/
 **/.next/
@@ -30,4 +35,6 @@ appsettings.*.local.json
 .DS_Store
 Thumbs.db
 
-**/docs
+# Docs (keep ADRs tracked, ignore local working thesis notes)
+docs/*
+!docs/adr/

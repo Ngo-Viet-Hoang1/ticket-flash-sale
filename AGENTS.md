@@ -10,11 +10,11 @@
 
 **TicketFlashSale:** High-throughput, crash-resistant, anti-scalping flash-sale ticketing system.
 
-- **Architecture:** **Lightweight Modular Monolith** — 1 project per module (`Identity`, `Events`, `Reservations`, `Orders`, `Payments`, `Tickets`) with internal Vertical Feature Slices.
+- **Architecture:** **Lightweight Modular Monolith** — 4 Bounded Contexts (`Identity`, `Events`, `Booking`, `Payments`), 1 project per module with internal Vertical Feature Slices.
 - **Backend:** ASP.NET Core (.NET 10 LTS), C# 14, file-scoped namespaces, nullable enabled.
-- **Database:** PostgreSQL 16 (EF Core 10) — dedicated `DbContext` and isolated schema per module (`reservations.*`, `events.*`, etc.).
+- **Database:** PostgreSQL 17 (EF Core 10) — dedicated `DbContext` and isolated schema per module (`identity.*`, `events.*`, `booking.*`, `payments.*`).
 - **Data Access:** Direct Module `DbContext` (**NO Repository Pattern, NO Unit of Work**).
-- **Concurrency Control:** Atomic CAS (`ExecuteUpdateAsync` with version check). **NO `SELECT FOR UPDATE`** (except V0 baseline).
+- **Concurrency Control:** Atomic Conditional Update (`ExecuteUpdateAsync` state-predicate CAS). **NO `SELECT FOR UPDATE`** (except V0 baseline).
 - **Error Handling:** Custom Domain Exceptions (`ConflictException`, `NotFoundException`, `ValidationException`) mapped to **RFC 7807 ProblemDetails** via `GlobalExceptionHandler`. (**NO `ErrorOr` / Result wrapper**).
 - **Mapping:** **Riok.Mapperly** source generators (compile-time, zero reflection).
 - **Auth:** **ASP.NET Core Identity** + JWT Bearer tokens.
@@ -130,40 +130,43 @@ backend/
 │   ├── Shared/
 │   │   └── TicketFlashSale.Shared/                   (Building blocks, Entity, Exceptions, Behaviors)
 │   └── Modules/
-│       ├── Identity/TicketFlashSale.Modules.Identity/
-│       ├── Events/TicketFlashSale.Modules.Events/
-│       ├── Reservations/TicketFlashSale.Modules.Reservations/ (⭐ CORE THESIS)
-│       ├── Orders/TicketFlashSale.Modules.Orders/
-│       ├── Payments/TicketFlashSale.Modules.Payments/
-│       └── Tickets/TicketFlashSale.Modules.Tickets/
+│       ├── Identity/TicketFlashSale.Modules.Identity/        (Auth, JWT, Refresh Tokens)
+│       ├── Events/TicketFlashSale.Modules.Events/            (Venue, Section, Seat, Event, TicketTier)
+│       ├── Booking/TicketFlashSale.Modules.Booking/          (⭐ CORE THESIS: EventSaleWindow, EventSeat, Order, OrderItem, Ticket)
+│       └── Payments/TicketFlashSale.Modules.Payments/        (Gateway, Idempotent Webhooks, Refunds)
 └── tests/
-    ├── Architecture.Tests/                           (NetArchTest)
-    ├── Unit.Tests/
-    └── Integration.Tests/                            (Testcontainers PostgreSQL)
+    ├── TicketFlashSale.ArchitectureTests/                    (NetArchTest)
+    ├── TicketFlashSale.UnitTests/
+    └── TicketFlashSale.IntegrationTests/                     (Testcontainers PostgreSQL 17)
 ```
 
-### 3.2 Cross-Module Communication
+### 3.2 Cross-Module Communication & Architecture Decision Records
 
-1. **Sync Queries (In-process):** Send MediatR Query.
-2. **Async Events:** Publish MassTransit Integration Event (`public record` in `Module/IntegrationEvents/`).
-3. **Database Isolation:** Each module owns its schema. **NEVER** query or join another module's database tables.
-4. **Encapsulation:** Internal logic, DbContext, and handlers are `internal`. Only integration events and module DI extension methods (`Add{Module}Module()`) are `public`.
+1. **Sync Read Composition:** API Composition at `TicketFlashSale.API` (BFF/Gateway composing `Events` + `Booking`) keeps modules independent and `Shared` clean.
+2. **Sync Queries / Commands (In-process):** Send MediatR Query/Command (only through public contracts or API orchestration).
+3. **Async Events:** Publish MassTransit Integration Event (`public record` in `Module/IntegrationEvents/`).
+4. **Database Isolation:** Each module owns its schema. **NEVER** query or join another module's database tables.
+5. **Encapsulation:** Internal logic, DbContext, and handlers are `internal`. Only integration events, public contracts, and module DI extension methods (`Add{Module}Module()`) are `public`.
+6. **ADRs:** Key architectural decisions are documented in [docs/adr/README.md](docs/adr/README.md).
 
 ---
 
-## 4. Core Concurrency: Atomic CAS
+## 4. Core Concurrency: Atomic Conditional Update (State-Predicate CAS)
 
 ```csharp
-// ✅ CORRECT: Atomic CAS UPDATE via EF Core ExecuteUpdateAsync
+// ✅ CORRECT: Atomic Conditional UPDATE via EF Core ExecuteUpdateAsync
+// Do NOT require client-supplied expectedVersion or internal Version columns on HoldSeat
+// (avoids false 409 conflicts and seamlessly reclaims expired holds via state-predicate CAS).
 var affected = await db.EventSeats
     .Where(es => es.Id == seatId
-              && es.Status == EventSeatStatus.Available
-              && es.Version == expectedVersion)
+              && es.EventId == eventId
+              && (es.Status == EventSeatStatus.Available
+                  || (es.Status == EventSeatStatus.Held && es.HeldUntil <= now)))
     .ExecuteUpdateAsync(s => s
         .SetProperty(e => e.Status, EventSeatStatus.Held)
-        .SetProperty(e => e.HeldBy, userId)
-        .SetProperty(e => e.HoldUntil, DateTimeOffset.UtcNow.AddMinutes(10))
-        .SetProperty(e => e.Version, e => e.Version + 1), ct);
+        .SetProperty(e => e.OwnerUserId, userId)
+        .SetProperty(e => e.HeldUntil, now.AddMinutes(5))
+        .SetProperty(e => e.CurrentOrderId, orderId), ct);
 
 if (affected == 0)
     throw new ConflictException("Seat.Conflict", "One or more seats are no longer available");
@@ -171,8 +174,9 @@ if (affected == 0)
 // ❌ WRONG: SELECT FOR UPDATE (locks DB rows, causes pool exhaustion)
 ```
 
-- **Reservation State Machine:** Immediately inserts as **`HELD`** (NO `PENDING` state). Transitions to `CONFIRMED`, `CANCELLED`, or `EXPIRED`.
+- **Unified Order Hold State Machine:** Order inserts directly as `Pending` (5-minute hold + checkout window) and transitions to `Paid`, `Cancelled`, `Expired`, `RefundRequired`, or `Refunded`. `event_seats` is the single source of truth for seat state; `order_items` is an immutable receipt snapshot without a `status` column.
 - **System Invariant I1:** `oversell_count = 0` at all times.
+- **Public DTOs:** Do NOT expose sensitive aggregates (`TotalHeld`, `TotalSold`) or seat ownership fields (`OwnerUserId`) on public storefront DTOs.
 
 ---
 
@@ -181,13 +185,13 @@ if (affected == 0)
 ```csharp
 // ✅ CORRECT: Thin controller, returns DTO directly on 2xx. Exceptions handled globally.
 [HttpPost]
-public async Task<IActionResult> CreateReservation(
-    [FromBody] CreateReservationRequest request, CancellationToken ct)
+public async Task<IActionResult> CreateOrder(
+    [FromBody] CreateOrderRequest request, CancellationToken ct)
 {
     var dto = await sender.Send(
-        new CreateReservationCommand(CurrentUserId, request.EventId, request.Seats), ct);
+        new CreateOrderCommand(CurrentUserId, request.EventId, request.Seats), ct);
 
-    return CreatedAtAction(nameof(GetReservation), new { id = dto.ReservationId }, dto);
+    return CreatedAtAction(nameof(GetOrder), new { id = dto.OrderId }, dto);
 }
 
 // ❌ WRONG: ApiResponse<T> wrapper (redundant, prohibited)
@@ -214,7 +218,22 @@ return Ok(new { success = true, data = dto }); // FORBIDDEN
 - Use **Primary Constructors** for dependency injection.
 - Use **Riok.Mapperly** source generators for mapping.
 - Keep module implementations `internal`, expose only `public` contracts and extension methods.
-- Run `dotnet build` and `dotnet test` before finishing backend changes; run `pnpm --prefix frontend run lint` and `pnpm --prefix frontend run build` before finishing frontend changes.
+- **Root-Cause & Industry Research First:** For non-trivial bugs or architectural/domain decisions, research real-world high-scale system practices first and discuss tradeoffs with the user before proposing temporary workarounds.
+- **Pagination & Currency:** Pass `(int pageNumber, int pageSize)` directly to `ToSliceResultAsync` (Load More / storefront, 1 SQL query without `COUNT(*)`) or `ToPagedResultAsync` (admin tables needing total counts). Do not introduce wrapper abstractions (`PaginationParams`, `IPaginatedQuery`, `Map<TResult>`). Standard currency is `"USD"`.
+- **Auditing & DbContext Pooling:** Rely on `AuditableEntityInterceptor` (`TimeProvider`) for `CreatedAt`/`UpdatedAt` instead of calling `DateTimeOffset.UtcNow` or passing `utcNow` into entity state methods. Keep pooled `DbContext` stateless and use EF Core default `poolSize` unless tuned with benchmark data.
+- **Event Lifecycle Consistency (Hybrid):** Catalog/Search (`GetEvents`) filters/reads indexed `e.Status` directly (reconciled by `EventLifecycleSyncWorker`); Event Details (`GetEventDetails`) and Write Gates (`CreateOrder`) evaluate deterministic `Event.ResolveEffectiveStatus(...)` (0 ms lag) and return `ServerTime`.
+- **EF Core 10 Schema & Entity Discipline:**
+  - Keep EF Core parameterless constructors `private` (never `public`) so callers cannot bypass domain constructor guards.
+  - Avoid redundant columns on hot tables: keep event-level `Currency` on `EventSaleWindow` (1 row/event) and financial headers (`Order`), not on `EventSeat` or `OrderItem`.
+  - Enforce multi-state DB `CHECK` constraints where applicable (e.g., `ck_event_seats_state_invariant` covering `Available`/`Held`/`Sold`) and give explicit `.HasDatabaseName(...)` whenever configuring multiple indexes on overlapping column tuples.
+  - Keep dev-seed DTOs in dedicated `{Module}SeedContracts.cs` files separate from public query/API `{Module}Contracts.cs`.
+- **Module Startup & Migration Conventions:**
+  - Expose uniform `IServiceProvider` extensions (`Migrate{Module}SchemaAsync`, `Seed{Module}...Async`) per module; keep environment guards (`IsDevelopment() || EF.IsDesignTime`) solely in `TicketFlashSale.API/Extensions/DevelopmentSetupExtensions.cs` so modules never depend on `WebApplication`.
+  - Scaffold module migrations with `--output-dir Migrations` (and `--configuration Release` if Debug DLLs are locked) so migrations stay in `TicketFlashSale.Modules.{Module}.Migrations` and satisfy `ModuleBoundaryTests`.
+- **Commit Guidance (Read-only — NEVER run `git add`/`git commit`):** When suggesting commit breakdowns, group changes as **vertical slices** (Controller → Service → Query/Handler → Tests), place independent/low-impact commits first, use Angular conventional messages, and space timestamps **chronologically across days** rather than clustering on one timestamp.
+- Follow **Tiered Verification** (run once per task — never duplicate identical suites across parent and subagent unless code changed afterward):
+  - **Fast loop (small/iterative edits):** Backend: `dotnet test backend/tests/TicketFlashSale.UnitTests --filter <Feature>` (`dotnet test` already builds; use `-c Release` if a running `Debug` API locks DLLs; skip `ArchitectureTests` when module boundaries/references are unchanged). Frontend: `pnpm --prefix frontend run typecheck` and `eslint` on touched files (skip `next build` unless routes, Server/Client boundaries, `next.config.ts`, or Cache Components/PPR changed).
+  - **Full check (completing a Task/Epic, cross-layer contract changes, or before committing):** Backend: full `UnitTests` + `ArchitectureTests` (plus `IntegrationTests` when changing EF Core/DB/CAS/migrations). Frontend: `pnpm --prefix frontend run lint` and `pnpm --prefix frontend run build`.
 
 ### ⚠️ ASK FIRST
 
