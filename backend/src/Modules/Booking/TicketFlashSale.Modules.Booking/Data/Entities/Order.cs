@@ -25,6 +25,33 @@ internal sealed class Order : Entity<Guid>
         string currency,
         DateTimeOffset expiresAt)
     {
+        Initialize(userId, eventId, totalAmount, currency, expiresAt);
+    }
+
+    public Order(
+        Guid id,
+        Guid userId,
+        Guid eventId,
+        decimal totalAmount,
+        string currency,
+        DateTimeOffset expiresAt)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Order ID cannot be empty.", nameof(id));
+        }
+
+        Id = id;
+        Initialize(userId, eventId, totalAmount, currency, expiresAt);
+    }
+
+    private void Initialize(
+        Guid userId,
+        Guid eventId,
+        decimal totalAmount,
+        string currency,
+        DateTimeOffset expiresAt)
+    {
         if (userId == Guid.Empty)
         {
             throw new ArgumentException("User ID cannot be empty.", nameof(userId));
@@ -45,6 +72,17 @@ internal sealed class Order : Entity<Guid>
         Status = OrderStatus.Pending;
         ExpiresAt = expiresAt;
     }
+
+    public static OrderStatus ResolveEffectiveStatus(
+        OrderStatus persistedStatus,
+        DateTimeOffset expiresAt,
+        DateTimeOffset utcNow) =>
+        persistedStatus == OrderStatus.Pending && expiresAt <= utcNow
+            ? OrderStatus.Expired
+            : persistedStatus;
+
+    public OrderStatus GetEffectiveStatus(DateTimeOffset utcNow) =>
+        ResolveEffectiveStatus(Status, ExpiresAt, utcNow);
 
     public void MarkPaid()
     {

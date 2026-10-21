@@ -135,4 +135,49 @@ public class BookingDomainEntityTests
         actEmptySeat.Should().Throw<ArgumentException>().WithParameterName("eventSeatId");
         actEmptyUser.Should().Throw<ArgumentException>().WithParameterName("userId");
     }
+
+    [Fact]
+    public void Order_ExplicitIdConstructor_And_EffectiveStatus_ShouldBehaveAccurately()
+    {
+        var actEmptyOrderId = () => new Order(Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), 100m, "USD", _now.AddMinutes(5));
+        actEmptyOrderId.Should().Throw<ArgumentException>().WithParameterName("id");
+
+        Guid explicitOrderId = Guid.CreateVersion7();
+        DateTimeOffset expiresAt = _now.AddMinutes(5);
+        Order pendingOrder = new(explicitOrderId, Guid.NewGuid(), Guid.NewGuid(), 250m, "usd", expiresAt);
+
+        pendingOrder.Id.Should().Be(explicitOrderId);
+        pendingOrder.Currency.Should().Be("USD");
+        pendingOrder.GetEffectiveStatus(_now).Should().Be(OrderStatus.Pending);
+        pendingOrder.GetEffectiveStatus(expiresAt.AddTicks(-1)).Should().Be(OrderStatus.Pending);
+        pendingOrder.GetEffectiveStatus(expiresAt).Should().Be(OrderStatus.Expired);
+        pendingOrder.GetEffectiveStatus(expiresAt.AddMinutes(1)).Should().Be(OrderStatus.Expired);
+
+        pendingOrder.MarkPaid();
+        pendingOrder.GetEffectiveStatus(expiresAt.AddHours(1)).Should().Be(OrderStatus.Paid);
+
+        Order cancelledOrder = new(Guid.CreateVersion7(), Guid.NewGuid(), Guid.NewGuid(), 100m, "USD", expiresAt);
+        cancelledOrder.Cancel();
+        cancelledOrder.GetEffectiveStatus(expiresAt.AddHours(1)).Should().Be(OrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public void EventSeat_Hold_ShouldValidateIdsAndSetHoldFields()
+    {
+        EventSeat seat = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "VIP", "A", 1, "VIP", 150m);
+        DateTimeOffset heldUntil = _now.AddMinutes(5);
+        Guid userId = Guid.NewGuid();
+        Guid orderId = Guid.NewGuid();
+
+        var actEmptyUser = () => seat.Hold(Guid.Empty, heldUntil, orderId);
+        var actEmptyOrder = () => seat.Hold(userId, heldUntil, Guid.Empty);
+        actEmptyUser.Should().Throw<ArgumentException>().WithParameterName("userId");
+        actEmptyOrder.Should().Throw<ArgumentException>().WithParameterName("orderId");
+
+        seat.Hold(userId, heldUntil, orderId);
+        seat.Status.Should().Be(EventSeatStatus.Held);
+        seat.OwnerUserId.Should().Be(userId);
+        seat.HeldUntil.Should().Be(heldUntil);
+        seat.CurrentOrderId.Should().Be(orderId);
+    }
 }

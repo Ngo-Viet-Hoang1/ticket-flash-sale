@@ -71,4 +71,22 @@ internal sealed class EventSeat : Entity<Guid>
         UnitPrice = unitPrice;
         Status = EventSeatStatus.Available;
     }
+
+    internal void Hold(Guid userId, DateTimeOffset heldUntil, Guid orderId)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new ArgumentException("User ID cannot be empty.", nameof(userId));
+        }
+
+        if (orderId == Guid.Empty)
+        {
+            throw new ArgumentException("Order ID cannot be empty.", nameof(orderId));
+        }
+
+        Status = EventSeatStatus.Held;
+        OwnerUserId = userId;
+        HeldUntil = heldUntil;
+        CurrentOrderId = orderId;
+    }
 }
