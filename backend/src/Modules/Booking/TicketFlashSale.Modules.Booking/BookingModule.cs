@@ -4,8 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Booking.Data;
+using TicketFlashSale.Modules.Booking.Features.CreateOrder;
+using TicketFlashSale.Modules.Booking.Options;
 using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.Modules.Booking;
@@ -23,6 +26,12 @@ public static class BookingModule
                 "Connection string 'ConnectionStrings:Database' is missing. Configure PostgreSQL connection settings.");
         }
 
+        services.AddSingleton<IValidateOptions<BookingOptions>, BookingOptionsValidator>();
+        services
+            .AddOptions<BookingOptions>()
+            .Bind(configuration.GetSection(BookingOptions.SectionName))
+            .ValidateOnStart();
+
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AuditableEntityInterceptor>();
 
@@ -36,6 +45,19 @@ public static class BookingModule
                         BookingDbContext.Schema))
                 .UseSnakeCaseNamingConvention()
                 .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>());
+        });
+
+        services.AddScoped<AtomicCasSeatHoldStrategy>();
+        services.AddScoped<PessimisticLockSeatHoldStrategy>();
+        services.AddScoped<ISeatHoldStrategy>(sp =>
+        {
+            BookingOptions bookingOptions = sp.GetRequiredService<IOptions<BookingOptions>>().Value;
+            return bookingOptions.HoldStrategy switch
+            {
+                HoldStrategy.AtomicCas => sp.GetRequiredService<AtomicCasSeatHoldStrategy>(),
+                HoldStrategy.PessimisticLock => sp.GetRequiredService<PessimisticLockSeatHoldStrategy>(),
+                _ => throw new InvalidOperationException($"Unsupported hold strategy '{bookingOptions.HoldStrategy}'.")
+            };
         });
 
         services.AddScoped<BookingDataSeeder>();
