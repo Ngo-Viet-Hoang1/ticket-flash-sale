@@ -73,7 +73,7 @@ internal sealed class BookingDataSeeder(
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         int affected = await db.EventSeats
-            .Where(es => es.EventId == eventId)
+            .Where(es => es.EventId == eventId && es.Status != EventSeatStatus.Available)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(e => e.Status, EventSeatStatus.Available)
                 .SetProperty(e => e.OwnerUserId, (Guid?)null)
