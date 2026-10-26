@@ -22,6 +22,24 @@ internal sealed class Ticket : Entity<Guid>
     }
 
     public Ticket(
+        Guid id,
+        Guid orderId,
+        Guid eventId,
+        Guid eventSeatId,
+        Guid userId,
+        string ticketCode,
+        string qrPayload)
+        : this(orderId, eventId, eventSeatId, userId, ticketCode, qrPayload)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("Ticket ID cannot be empty.", nameof(id));
+        }
+
+        Id = id;
+    }
+
+    public Ticket(
         Guid orderId,
         Guid eventId,
         Guid eventSeatId,

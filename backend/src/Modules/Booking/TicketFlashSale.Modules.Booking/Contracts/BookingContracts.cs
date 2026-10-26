@@ -43,3 +43,53 @@ public sealed record OrderSummaryDto(
     int SeatCount,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt);
+
+public enum ConfirmOrderOutcome
+{
+    Confirmed = 0,
+    AlreadyPaid = 1,
+    RefundRequired = 2
+}
+
+public sealed record ConfirmOrderResult(
+    Guid OrderId,
+    ConfirmOrderOutcome Outcome,
+    OrderStatus OrderStatus,
+    int TicketCount);
+
+public sealed record OrderPaymentInfoDto(
+    Guid OrderId,
+    Guid UserId,
+    OrderStatus Status,
+    decimal TotalAmount,
+    string Currency);
+
+public sealed record TicketSummaryDto(
+    Guid TicketId,
+    Guid OrderId,
+    Guid EventId,
+    string TicketCode,
+    TicketStatus Status,
+    string SectionName,
+    string SeatLabel,
+    string TierName,
+    decimal UnitPrice,
+    string Currency,
+    DateTimeOffset CreatedAt);
+
+public sealed record TicketDetailsDto(
+    Guid TicketId,
+    Guid OrderId,
+    Guid EventId,
+    string TicketCode,
+    TicketStatus Status,
+    string SectionName,
+    string SeatLabel,
+    string TierName,
+    decimal UnitPrice,
+    string Currency,
+    DateTimeOffset CreatedAt,
+    string RowLabel,
+    int SeatNumber,
+    string QrPayload,
+    DateTimeOffset? CheckedInAt);
