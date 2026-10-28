@@ -9,6 +9,7 @@ using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Booking.Data;
 using TicketFlashSale.Modules.Booking.Features.CreateOrder;
 using TicketFlashSale.Modules.Booking.Options;
+using TicketFlashSale.Modules.Booking.Services;
 using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.Modules.Booking;
@@ -59,6 +60,10 @@ public static class BookingModule
                 _ => throw new InvalidOperationException($"Unsupported hold strategy '{bookingOptions.HoldStrategy}'.")
             };
         });
+
+        services.AddSingleton<TicketQrSigner>();
+        services.AddSingleton<OrderExpirationScanner>();
+        services.AddHostedService(sp => sp.GetRequiredService<OrderExpirationScanner>());
 
         services.AddScoped<BookingDataSeeder>();
         services.AddValidatorsFromAssembly(typeof(BookingModule).Assembly, includeInternalTypes: true);
