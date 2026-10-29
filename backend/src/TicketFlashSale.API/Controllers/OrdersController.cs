@@ -1,11 +1,11 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TicketFlashSale.API.Contracts;
+using TicketFlashSale.API.Services;
 using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Booking.Features.CancelOrder;
 using TicketFlashSale.Modules.Booking.Features.CreateOrder;
-using TicketFlashSale.Modules.Booking.Features.GetMyOrders;
-using TicketFlashSale.Modules.Booking.Features.GetOrderById;
 using TicketFlashSale.Shared.Contracts;
 using TicketFlashSale.Shared.Pagination;
 
@@ -16,6 +16,7 @@ namespace TicketFlashSale.API.Controllers;
 [Route("api/v1/orders")]
 public sealed class OrdersController(
     ISender sender,
+    OrderCompositionService orderComposition,
     IExecutionContextAccessor executionContext) : ControllerBase
 {
     [HttpPost]
@@ -32,26 +33,30 @@ public sealed class OrdersController(
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType<OrderDetailsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<OrderDetailsResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOrder([FromRoute] Guid id, CancellationToken ct)
     {
-        OrderDetailsDto dto = await sender.Send(
-            new GetOrderByIdQuery(id, executionContext.UserId),
+        OrderDetailsResponse dto = await orderComposition.GetOrderByIdAsync(
+            id,
+            executionContext.UserId,
             ct);
 
         return Ok(dto);
     }
 
     [HttpGet]
-    [ProducesResponseType<SliceResult<OrderSummaryDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<SliceResult<OrderSummaryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyOrders(
         [FromQuery] OrderStatus? status,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        SliceResult<OrderSummaryDto> result = await sender.Send(
-            new GetMyOrdersQuery(executionContext.UserId, status, pageNumber, pageSize),
+        SliceResult<OrderSummaryResponse> result = await orderComposition.GetMyOrdersAsync(
+            executionContext.UserId,
+            status,
+            pageNumber,
+            pageSize,
             ct);
 
         return Ok(result);

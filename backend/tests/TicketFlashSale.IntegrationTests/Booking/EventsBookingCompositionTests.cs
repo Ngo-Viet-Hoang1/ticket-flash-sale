@@ -17,6 +17,7 @@ using TicketFlashSale.Modules.Events;
 using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data;
 using TicketFlashSale.Modules.Identity;
+using TicketFlashSale.Modules.Payments;
 
 namespace TicketFlashSale.IntegrationTests.Booking;
 
@@ -35,6 +36,11 @@ public sealed class BookingCompositionWebAppFactory : WebApplicationFactory<Prog
         builder.UseSetting("Jwt:Audience", "TicketFlashSale.IntegrationTests.Client");
         builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:3000");
         builder.UseSetting("RateLimiting:PublicReadPermitLimit", "500");
+        builder.UseSetting("Booking:TicketSigningKey", "integration-test-ticket-qr-signing-key-at-least-32-bytes!");
+        builder.UseSetting("Booking:ExpirationScanner:Enabled", "false");
+        builder.UseSetting("Payments:Provider", "MockPay");
+        builder.UseSetting("Payments:WebhookSecret", "integration-test-payments-webhook-secret-at-least-32-bytes!");
+        builder.UseSetting("Payments:EnableMockSimulation", "false");
     }
 
     public async Task InitializeAsync()
@@ -43,6 +49,7 @@ public sealed class BookingCompositionWebAppFactory : WebApplicationFactory<Prog
         await Services.MigrateIdentitySchemaAsync();
         await Services.MigrateEventsSchemaAsync();
         await Services.MigrateBookingSchemaAsync();
+        await Services.MigratePaymentsSchemaAsync();
         await Services.SeedEventsAsync();
 
         EventSeedBlueprintDto? blueprint = await Services.GetFlagshipSeedBlueprintAsync();
