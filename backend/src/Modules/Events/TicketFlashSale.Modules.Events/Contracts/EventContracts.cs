@@ -54,3 +54,10 @@ public sealed record SectionCatalogDto(
 public sealed record EventSectionInfoDto(
     Guid SectionId,
     string SectionName);
+
+public sealed record EventBriefDto(
+    Guid Id,
+    string Title,
+    DateTimeOffset EventDate,
+    string VenueName,
+    string VenueAddress);
