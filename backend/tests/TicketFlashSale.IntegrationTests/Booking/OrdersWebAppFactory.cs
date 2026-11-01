@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
@@ -27,6 +28,10 @@ using TicketFlashSale.Modules.Events.Data;
 using TicketFlashSale.Modules.Identity;
 using TicketFlashSale.Modules.Identity.Data.Entities;
 using TicketFlashSale.Modules.Identity.Services;
+using TicketFlashSale.Modules.Payments;
+using TicketFlashSale.Modules.Payments.Contracts;
+using TicketFlashSale.Modules.Payments.Data;
+using TicketFlashSale.Modules.Payments.Services;
 using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.IntegrationTests.Booking;
@@ -113,6 +118,7 @@ public sealed class BookingOrdersFixture : IAsyncLifetime
         await services.MigrateIdentitySchemaAsync();
         await services.MigrateEventsSchemaAsync();
         await services.MigrateBookingSchemaAsync();
+        await services.MigratePaymentsSchemaAsync();
         await services.SeedEventsAsync();
 
         EventSeedBlueprintDto? blueprint = await services.GetFlagshipSeedBlueprintAsync();
@@ -162,6 +168,9 @@ public sealed class BookingOrdersFixture : IAsyncLifetime
 
 public abstract class OrdersWebAppFactory(string databaseConnectionString) : WebApplicationFactory<Program>
 {
+    public const string TestTicketSigningKey = "integration-test-ticket-qr-signing-key-at-least-32-bytes!";
+    public const string TestWebhookSecret = "integration-test-payments-webhook-secret-at-least-32-bytes!";
+
     private readonly MutableTimeProvider _timeProvider = new();
 
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -208,6 +217,11 @@ public abstract class OrdersWebAppFactory(string databaseConnectionString) : Web
         builder.UseSetting("Booking:EnableDeterministicLockOrdering", EnableDeterministicLockOrdering ? "true" : "false");
         builder.UseSetting("Booking:HoldDurationMinutes", HoldDurationMinutes.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Booking:MaxSeatsPerUserPerEvent", MaxSeatsPerUserPerEvent.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("Booking:TicketSigningKey", TestTicketSigningKey);
+        builder.UseSetting("Booking:ExpirationScanner:Enabled", "false");
+        builder.UseSetting("Payments:Provider", "MockPay");
+        builder.UseSetting("Payments:WebhookSecret", TestWebhookSecret);
+        builder.UseSetting("Payments:EnableMockSimulation", "true");
 
         builder.ConfigureTestServices(services =>
         {
@@ -249,6 +263,44 @@ public abstract class OrdersWebAppFactory(string databaseConnectionString) : Web
 
     public async Task ResetFlagshipInventoryAsync() =>
         await Services.ResetBookingInventoryAsync(EventsDataSeeder.FlagshipEventId);
+
+    public async Task ResetPaymentsDataAsync()
+    {
+        await using AsyncServiceScope scope = Services.CreateAsyncScope();
+        PaymentsDbContext db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        await db.Refunds.ExecuteDeleteAsync();
+        await db.WebhookEvents.ExecuteDeleteAsync();
+        await db.PaymentTransactions.ExecuteDeleteAsync();
+    }
+
+    public static HttpRequestMessage CreateSignedWebhookRequest(
+        PaymentWebhookRequest payload,
+        string? signatureOverride = null,
+        bool includeSignatureHeader = true)
+    {
+        byte[] rawBody = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        return CreateRawWebhookRequest(rawBody, signatureOverride, includeSignatureHeader);
+    }
+
+    public static HttpRequestMessage CreateRawWebhookRequest(
+        byte[] rawBody,
+        string? signatureOverride = null,
+        bool includeSignatureHeader = true)
+    {
+        HttpRequestMessage request = new(HttpMethod.Post, "/api/v1/payments/webhook")
+        {
+            Content = new ByteArrayContent(rawBody)
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json", Encoding.UTF8.WebName);
+
+        if (includeSignatureHeader)
+        {
+            string signature = signatureOverride ?? HmacWebhookSignatureVerifier.ComputeSignatureHeader(TestWebhookSecret, rawBody);
+            request.Headers.Add("X-Webhook-Signature", signature);
+        }
+
+        return request;
+    }
 
     public async Task<IReadOnlyList<Guid>> GetAvailableSeatIdsAsync(int count, int skip = 0)
     {

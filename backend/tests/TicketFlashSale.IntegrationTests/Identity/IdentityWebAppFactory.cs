@@ -36,6 +36,11 @@ public class IdentityWebAppFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("RateLimiting:AuthPermitLimit", AuthPermitLimit.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("RateLimiting:AuthWindowSeconds", "60");
         builder.UseSetting("RateLimiting:AuthSegmentsPerWindow", "4");
+        builder.UseSetting("Booking:TicketSigningKey", "integration-test-ticket-qr-signing-key-at-least-32-bytes!");
+        builder.UseSetting("Booking:ExpirationScanner:Enabled", "false");
+        builder.UseSetting("Payments:Provider", "MockPay");
+        builder.UseSetting("Payments:WebhookSecret", "integration-test-payments-webhook-secret-at-least-32-bytes!");
+        builder.UseSetting("Payments:EnableMockSimulation", "false");
 
         builder.ConfigureTestServices(services =>
         {
