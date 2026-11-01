@@ -4,6 +4,7 @@ using TicketFlashSale.API.Extensions;
 using TicketFlashSale.Modules.Booking;
 using TicketFlashSale.Modules.Events;
 using TicketFlashSale.Modules.Identity;
+using TicketFlashSale.Modules.Payments;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -22,7 +23,7 @@ builder.Services.AddApplicationPipelines();
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddEventsModule(builder.Configuration);
 builder.Services.AddBookingModule(builder.Configuration);
-// builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPaymentsModule(builder.Configuration);
 
 WebApplication app = builder.Build();
 

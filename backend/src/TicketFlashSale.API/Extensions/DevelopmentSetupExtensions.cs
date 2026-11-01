@@ -4,6 +4,7 @@ using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Events;
 using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Identity;
+using TicketFlashSale.Modules.Payments;
 
 namespace TicketFlashSale.API.Extensions;
 
@@ -21,6 +22,7 @@ public static class DevelopmentSetupExtensions
         await app.Services.MigrateIdentitySchemaAsync(ct);
         await app.Services.MigrateEventsSchemaAsync(ct);
         await app.Services.MigrateBookingSchemaAsync(ct);
+        await app.Services.MigratePaymentsSchemaAsync(ct);
 
         await app.Services.SeedIdentityAsync(ct);
         await app.Services.SeedEventsAsync(ct);

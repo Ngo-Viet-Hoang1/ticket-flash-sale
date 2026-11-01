@@ -43,6 +43,9 @@ public static class InfrastructureExtensions
         services.AddScoped<IExecutionContextAccessor, ExecutionContextAccessor>();
         services.AddScoped<AuthCookieService>();
         services.AddScoped<EventCompositionService>();
+        services.AddScoped<OrderCompositionService>();
+        services.AddScoped<TicketCompositionService>();
+        services.AddScoped<PaymentOrchestrator>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AuditableEntityInterceptor>();
 
