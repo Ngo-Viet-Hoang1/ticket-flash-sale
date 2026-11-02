@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import Image from "next/image";
 import { useQueryClient } from "@tanstack/react-query";
 import { Calendar, Clock, Info, MapPin, RefreshCw, Timer } from "lucide-react";
+import { useCountdown } from "@/shared/hooks/useCountdown";
+import { formatCountdown, formatDateTime } from "@/shared/lib/formatters";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import {
@@ -17,7 +19,6 @@ import {
 import { eventKeys } from "../../api/eventsQueries";
 import { EventStatusBadge } from "../EventStatusBadge";
 import { EVENT_STATUS, type EventDetails } from "../../types";
-import { formatCountdown, formatEventDateTime } from "../../utils/eventFormatters";
 
 interface SaleCountdownPillProps {
   eventId: string;
@@ -27,41 +28,22 @@ interface SaleCountdownPillProps {
 
 function SaleCountdownPill({ eventId, saleStartAt, serverTime }: SaleCountdownPillProps) {
   const queryClient = useQueryClient();
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
 
   const refreshEvent = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: eventKeys.detail(eventId) });
   }, [queryClient, eventId]);
 
-  useEffect(() => {
-    const targetMs = Date.parse(saleStartAt);
-    if (Number.isNaN(targetMs)) return;
-
-    const parsedServer = Date.parse(serverTime);
-    const serverSkewMs = Number.isNaN(parsedServer) ? 0 : parsedServer - Date.now();
-    let jitterTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const update = () => {
-      const left = Math.max(0, targetMs - (Date.now() + serverSkewMs));
-      setRemainingMs(left);
-      if (left === 0) {
-        clearInterval(timer);
-        jitterTimer = setTimeout(refreshEvent, 300 + Math.random() * 1200);
-      }
-    };
-
-    const timer = setInterval(update, 1000);
-    update();
-
-    return () => {
-      clearInterval(timer);
-      clearTimeout(jitterTimer);
-    };
-  }, [saleStartAt, serverTime, refreshEvent]);
+  const { remainingMs, isExpired } = useCountdown({
+    targetIso: saleStartAt,
+    serverTime,
+    onZero: refreshEvent,
+    maxRetries: 1,
+    jitterMs: 1200,
+  });
 
   if (remainingMs === null) return null;
 
-  if (remainingMs === 0) {
+  if (isExpired) {
     return (
       <button
         type="button"
@@ -100,7 +82,7 @@ export function EventInfoHeader({ event }: EventInfoHeaderProps) {
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>{formatEventDateTime(event.eventDate)}</span>
+              <span>{formatDateTime(event.eventDate)}</span>
             </span>
             <span>•</span>
             <span className="inline-flex items-center gap-1">
@@ -166,8 +148,8 @@ export function EventInfoHeader({ event }: EventInfoHeaderProps) {
                 <p className="flex items-center gap-2">
                   <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
                   <span>
-                    Sale window: {formatEventDateTime(event.saleStartAt)} –{" "}
-                    {formatEventDateTime(event.saleEndAt)}
+                    Sale window: {formatDateTime(event.saleStartAt)} –{" "}
+                    {formatDateTime(event.saleEndAt)}
                   </span>
                 </p>
               </div>
