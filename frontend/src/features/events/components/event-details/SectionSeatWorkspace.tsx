@@ -6,8 +6,13 @@ import { Card } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { ArrowLeft, ShoppingCartIcon, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useSectionSeatsQuery } from "../../api/eventsQueries";
+import { ApiError, getErrorMessage, HttpStatus } from "@/shared/api";
+import { useAuthStore } from "@/shared/stores/useAuthStore";
+import { useCreateOrderMutation } from "@/features/orders/api/ordersMutations";
+import { eventKeys, useSectionSeatsQuery } from "../../api/eventsQueries";
 import { getSectionPlacement, type StadiumZone } from "../../config/stadiumLayout";
 import { EVENT_STATUS, SEAT_STATUS, type EventDetails, type SeatItem, type SectionOverview } from "../../types";
 import { formatStartingPrice } from "../../utils/eventFormatters";
@@ -91,8 +96,55 @@ interface SectionSeatWorkspaceProps {
 export function SectionSeatWorkspace({ event, section, onBack }: SectionSeatWorkspaceProps) {
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
 
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const createOrder = useCreateOrderMutation();
+
   const { data: seatMap, isLoading, isError } = useSectionSeatsQuery(event.id, section.sectionId);
   const selectedSet = new Set(selectedSeatIds);
+
+  const selectedSeats = (seatMap?.seats ?? []).filter(
+    (s) => selectedSet.has(s.id) && s.status === SEAT_STATUS.Available,
+  );
+
+  const handleContinueToCheckout = () => {
+    if (!user) {
+      const returnPath = `/events/${event.id}?section=${section.sectionId}`;
+      router.push(`/login?redirect=${encodeURIComponent(returnPath)}`);
+      return;
+    }
+
+    const seatIdsToOrder = selectedSeats.map((s) => s.id);
+    if (seatIdsToOrder.length === 0) {
+      toast.error("Selected seats are no longer available. Please pick new seats.");
+      setSelectedSeatIds([]);
+      return;
+    }
+
+    createOrder.mutate(
+      { eventId: event.id, eventSeatIds: seatIdsToOrder },
+      {
+        onSuccess: (order) => router.push(`/checkout/${order.orderId}`),
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === HttpStatus.CONFLICT) {
+            setSelectedSeatIds([]);
+            toast.error("Some seats were just taken by another buyer. Please pick different seats.");
+            void queryClient.invalidateQueries({
+              queryKey: eventKeys.sectionSeats(event.id, section.sectionId),
+            });
+            void queryClient.invalidateQueries({ queryKey: eventKeys.detail(event.id) });
+            return;
+          }
+          if (error instanceof ApiError && error.code === "Order.SeatQuotaExceeded") {
+            toast.error(`You can hold at most ${MAX_SEATS_PER_USER} seats per event.`);
+            return;
+          }
+          toast.error(getErrorMessage(error, "Unable to create your order."));
+        },
+      },
+    );
+  };
 
   const toggleSeat = (seat: SeatItem) => {
     if (!event.isOnSale || seat.status !== SEAT_STATUS.Available) return;
@@ -107,7 +159,6 @@ export function SectionSeatWorkspace({ event, section, onBack }: SectionSeatWork
     setSelectedSeatIds((prev) => [...prev, seat.id]);
   };
 
-  const selectedSeats = (seatMap?.seats ?? []).filter((s) => selectedSet.has(s.id));
   const rows = useMemo(() => (seatMap?.seats ? groupSeatsByRow(seatMap.seats) : []), [seatMap]);
   const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
   const placement = getSectionPlacement(section.sectionName);
@@ -245,12 +296,12 @@ export function SectionSeatWorkspace({ event, section, onBack }: SectionSeatWork
 
           <Button
             type="button"
-            disabled={!event.isOnSale || selectedSeats.length === 0}
-            onClick={() => toast.info("Seat reservation & 5-minute hold lock will be enabled in EPIC-03.")}
+            disabled={!event.isOnSale || selectedSeats.length === 0 || createOrder.isPending}
+            onClick={handleContinueToCheckout}
             className="w-full gap-1.5 bg-amber-400 text-xs font-bold text-slate-950 shadow-xs hover:bg-amber-300"
           >
             <ShoppingCartIcon className="h-3.5 w-3.5" />
-            <span>Continue to Checkout</span>
+            <span>{createOrder.isPending ? "Reserving seats..." : "Continue to Checkout"}</span>
           </Button>
         </div>
       </Card>
