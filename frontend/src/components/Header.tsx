@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Calendar, Compass, LogOut, Menu, type LucideIcon } from "lucide-react";
+import { Calendar, Compass, LogOut, Menu, ReceiptText, Ticket, type LucideIcon } from "lucide-react";
 import { useAuthStore } from "@/shared/stores/useAuthStore";
 import { useLogoutMutation } from "@/features/auth";
 import { cn } from "@/shared/lib/utils";
@@ -37,18 +37,29 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/directions", label: "Directions", icon: Compass },
 ];
 
+const TICKETS_NAV_ITEM: NavItem = { href: "/tickets", label: "My Tickets", icon: Ticket };
+
+const USER_NAV_ITEMS: NavItem[] = [
+  { href: "/orders", label: "My Orders", icon: ReceiptText },
+  { href: "/tickets", label: "My Tickets", icon: Ticket },
+];
+
 function NavLinksList({
   pathname,
   mobile = false,
+  isAuthed = false,
   onNavigate,
 }: {
   pathname?: string | null;
   mobile?: boolean;
+  isAuthed?: boolean;
   onNavigate?: () => void;
 }) {
+  const items = isAuthed && !mobile ? [...NAV_ITEMS, TICKETS_NAV_ITEM] : NAV_ITEMS;
+
   return (
     <>
-      {NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
+      {items.map(({ href, label, icon: Icon, exact }) => {
         const isActive = Boolean(
           pathname && (exact ? pathname === href : pathname.startsWith(href)),
         );
@@ -82,14 +93,16 @@ function NavLinksList({
 
 function ActiveNavLinks({
   mobile,
+  isAuthed,
   onNavigate,
 }: {
   mobile?: boolean;
+  isAuthed?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   return (
-    <NavLinksList pathname={pathname} mobile={mobile} onNavigate={onNavigate} />
+    <NavLinksList pathname={pathname} mobile={mobile} isAuthed={isAuthed} onNavigate={onNavigate} />
   );
 }
 
@@ -149,7 +162,7 @@ export function Header() {
 
         <nav className="hidden md:flex items-center gap-1">
           <Suspense fallback={<NavLinksList />}>
-            <ActiveNavLinks />
+            <ActiveNavLinks isAuthed={Boolean(user)} />
           </Suspense>
         </nav>
 
@@ -184,6 +197,15 @@ export function Header() {
                     </span>
                   </p>
                 </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {USER_NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+                  <DropdownMenuItem key={href} asChild>
+                    <Link href={href} className="flex cursor-pointer items-center gap-2">
+                      <Icon className="h-4 w-4" />
+                      <span>{label}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleLogout}
@@ -258,6 +280,17 @@ export function Header() {
                         {user.email}
                       </span>
                     </p>
+                    {USER_NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center gap-2 rounded-md p-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span>{label}</span>
+                      </Link>
+                    ))}
                     <Button
                       variant="outline"
                       size="sm"
