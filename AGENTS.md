@@ -225,8 +225,13 @@ return Ok(new { success = true, data = dto }); // FORBIDDEN
 - **EF Core 10 Schema & Entity Discipline:**
   - Keep EF Core parameterless constructors `private` (never `public`) so callers cannot bypass domain constructor guards.
   - Avoid redundant columns on hot tables: keep event-level `Currency` on `EventSaleWindow` (1 row/event) and financial headers (`Order`), not on `EventSeat` or `OrderItem`.
-  - Enforce multi-state DB `CHECK` constraints where applicable (e.g., `ck_event_seats_state_invariant` covering `Available`/`Held`/`Sold`) and give explicit `.HasDatabaseName(...)` whenever configuring multiple indexes on overlapping column tuples.
+  - Enforce multi-state DB `CHECK` constraints where applicable (e.g., `ck_event_seats_state_invariant` covering `Available`/`Held`/`Sold`) and pass **both** an explicit logical index name `HasIndex(x => ..., "ux_...")` and `.HasDatabaseName("ux_...")` whenever configuring multiple indexes on overlapping column tuples (unnamed `HasIndex` calls overwrite each other in EF Core 10).
   - Keep dev-seed DTOs in dedicated `{Module}SeedContracts.cs` files separate from public query/API `{Module}Contracts.cs`.
+- **Backend File Structure & Anti-Bloat Conventions:**
+  - Enforce **1 Feature = 1 Folder = 1 File** (`Features/<Name>/<Name>Query|Command.cs`) and **1 Entity = 1 Configuration File** (`Data/Configurations/<Entity>Configuration.cs`); keep background workers concise in a single file (`EventLifecycleSyncWorker`, `OrderExpirationScanner`).
+  - Do not wrap trivial `IOptions<T>` reads or 1-line sync checks in MediatR queries when public `Options` or a thin `Contracts` interface suffices, and avoid duplicating identical request/internal DTOs.
+  - Use direct EF Core `.Select(x => new Dto(...))` SQL projections instead of anonymous-object double mapping; name `Riok.Mapperly` module mapper methods explicitly (`ToPaymentSummaryDto`, `ToRefundDto` — never ambiguous `ToDto`), while API read composition constructs composed responses directly (`EventCompositionService`, `OrderCompositionService`, `TicketCompositionService`).
+  - Do not leave unused entity mutator methods when state transitions execute via `ExecuteUpdateAsync` CAS, and never write empty/comment-only `catch` blocks (guard `OperationCanceledException` with `when (stoppingToken.IsCancellationRequested)` and `logger.LogDebug(...)`).
 - **Module Startup & Migration Conventions:**
   - Expose uniform `IServiceProvider` extensions (`Migrate{Module}SchemaAsync`, `Seed{Module}...Async`) per module; keep environment guards (`IsDevelopment() || EF.IsDesignTime`) solely in `TicketFlashSale.API/Extensions/DevelopmentSetupExtensions.cs` so modules never depend on `WebApplication`.
   - Scaffold module migrations with `--output-dir Migrations` (and `--configuration Release` if Debug DLLs are locked) so migrations stay in `TicketFlashSale.Modules.{Module}.Migrations` and satisfy `ModuleBoundaryTests`.
