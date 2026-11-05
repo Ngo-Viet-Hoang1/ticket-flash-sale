@@ -1,4 +1,5 @@
 using TicketFlashSale.Modules.Booking.Contracts;
+using TicketFlashSale.Modules.Events.Contracts;
 
 namespace TicketFlashSale.API.Contracts;
 
@@ -12,9 +13,7 @@ public sealed record OrderDetailsResponse(
     DateTimeOffset ServerTime,
     DateTimeOffset CreatedAt,
     IReadOnlyList<OrderItemDto> Items,
-    string? EventTitle,
-    DateTimeOffset? EventDate,
-    string? VenueName);
+    EventBriefDto? Event);
 
 public sealed record OrderSummaryResponse(
     Guid OrderId,
@@ -25,6 +24,4 @@ public sealed record OrderSummaryResponse(
     int SeatCount,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt,
-    string? EventTitle,
-    DateTimeOffset? EventDate,
-    string? VenueName);
+    EventBriefDto? Event);

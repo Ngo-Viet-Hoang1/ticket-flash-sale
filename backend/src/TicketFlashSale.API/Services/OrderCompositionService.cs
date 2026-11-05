@@ -21,8 +21,6 @@ public sealed class OrderCompositionService(ISender sender)
         IReadOnlyDictionary<Guid, EventBriefDto> events = await sender.Send(
             new GetEventsBriefByIdsQuery([order.EventId]), ct);
 
-        events.TryGetValue(order.EventId, out EventBriefDto? brief);
-
         return new OrderDetailsResponse(
             order.OrderId,
             order.EventId,
@@ -33,9 +31,7 @@ public sealed class OrderCompositionService(ISender sender)
             order.ServerTime,
             order.CreatedAt,
             order.Items,
-            brief?.Title,
-            brief?.EventDate,
-            brief?.VenueName);
+            events.GetValueOrDefault(order.EventId));
     }
 
     public async Task<SliceResult<OrderSummaryResponse>> GetMyOrdersAsync(
@@ -61,7 +57,6 @@ public sealed class OrderCompositionService(ISender sender)
         List<OrderSummaryResponse> composed = new(orders.Items.Count);
         foreach (OrderSummaryDto order in orders.Items)
         {
-            events.TryGetValue(order.EventId, out EventBriefDto? brief);
             composed.Add(new OrderSummaryResponse(
                 order.OrderId,
                 order.EventId,
@@ -71,9 +66,7 @@ public sealed class OrderCompositionService(ISender sender)
                 order.SeatCount,
                 order.ExpiresAt,
                 order.CreatedAt,
-                brief?.Title,
-                brief?.EventDate,
-                brief?.VenueName));
+                events.GetValueOrDefault(order.EventId)));
         }
 
         return new SliceResult<OrderSummaryResponse>(

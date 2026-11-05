@@ -1,40 +1,31 @@
 using TicketFlashSale.Modules.Booking.Contracts;
+using TicketFlashSale.Modules.Events.Contracts;
 
 namespace TicketFlashSale.API.Contracts;
 
 public sealed record TicketSummaryResponse(
     Guid TicketId,
-    Guid OrderId,
     Guid EventId,
-    string? EventTitle,
-    DateTimeOffset? EventDate,
-    string? VenueName,
     string TicketCode,
     TicketStatus Status,
     string SectionName,
-    string SeatLabel,
+    string RowLabel,
+    int SeatNumber,
     string TierName,
     decimal UnitPrice,
     string Currency,
-    DateTimeOffset CreatedAt);
+    EventBriefDto? Event);
 
 public sealed record TicketDetailsResponse(
     Guid TicketId,
-    Guid OrderId,
     Guid EventId,
-    string? EventTitle,
-    DateTimeOffset? EventDate,
-    string? VenueName,
     string TicketCode,
     TicketStatus Status,
     string SectionName,
-    string SeatLabel,
+    string RowLabel,
+    int SeatNumber,
     string TierName,
     decimal UnitPrice,
     string Currency,
-    DateTimeOffset CreatedAt,
-    string? VenueAddress,
-    string RowLabel,
-    int SeatNumber,
     string QrPayload,
-    DateTimeOffset? CheckedInAt);
+    EventBriefDto? Event);

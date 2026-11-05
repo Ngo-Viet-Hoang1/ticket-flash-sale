@@ -13,7 +13,6 @@ public sealed class TicketCompositionService(ISender sender)
 {
     public async Task<SliceResult<TicketSummaryResponse>> GetMyTicketsAsync(
         Guid userId,
-        Guid? eventId,
         Guid? orderId,
         TicketStatus? status,
         int pageNumber,
@@ -21,7 +20,7 @@ public sealed class TicketCompositionService(ISender sender)
         CancellationToken ct)
     {
         SliceResult<TicketSummaryDto> tickets = await sender.Send(
-            new GetMyTicketsQuery(userId, eventId, orderId, status, pageNumber, pageSize), ct);
+            new GetMyTicketsQuery(userId, orderId, status, pageNumber, pageSize), ct);
 
         if (tickets.Items.Count == 0)
         {
@@ -36,22 +35,18 @@ public sealed class TicketCompositionService(ISender sender)
         List<TicketSummaryResponse> composed = new(tickets.Items.Count);
         foreach (TicketSummaryDto ticket in tickets.Items)
         {
-            events.TryGetValue(ticket.EventId, out EventBriefDto? brief);
             composed.Add(new TicketSummaryResponse(
                 ticket.TicketId,
-                ticket.OrderId,
                 ticket.EventId,
-                brief?.Title,
-                brief?.EventDate,
-                brief?.VenueName,
                 ticket.TicketCode,
                 ticket.Status,
                 ticket.SectionName,
-                ticket.SeatLabel,
+                ticket.RowLabel,
+                ticket.SeatNumber,
                 ticket.TierName,
                 ticket.UnitPrice,
                 ticket.Currency,
-                ticket.CreatedAt));
+                events.GetValueOrDefault(ticket.EventId)));
         }
 
         return new SliceResult<TicketSummaryResponse>(
@@ -68,27 +63,18 @@ public sealed class TicketCompositionService(ISender sender)
         IReadOnlyDictionary<Guid, EventBriefDto> events = await sender.Send(
             new GetEventsBriefByIdsQuery([ticket.EventId]), ct);
 
-        events.TryGetValue(ticket.EventId, out EventBriefDto? brief);
-
         return new TicketDetailsResponse(
             ticket.TicketId,
-            ticket.OrderId,
             ticket.EventId,
-            brief?.Title,
-            brief?.EventDate,
-            brief?.VenueName,
             ticket.TicketCode,
             ticket.Status,
             ticket.SectionName,
-            ticket.SeatLabel,
+            ticket.RowLabel,
+            ticket.SeatNumber,
             ticket.TierName,
             ticket.UnitPrice,
             ticket.Currency,
-            ticket.CreatedAt,
-            brief?.VenueAddress,
-            ticket.RowLabel,
-            ticket.SeatNumber,
             ticket.QrPayload,
-            ticket.CheckedInAt);
+            events.GetValueOrDefault(ticket.EventId));
     }
 }
