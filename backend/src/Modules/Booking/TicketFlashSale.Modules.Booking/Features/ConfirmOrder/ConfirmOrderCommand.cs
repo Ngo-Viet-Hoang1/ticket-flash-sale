@@ -1,5 +1,4 @@
 using System.Data;
-using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -11,16 +10,7 @@ using TicketFlashSale.Shared.Exceptions;
 
 namespace TicketFlashSale.Modules.Booking.Features.ConfirmOrder;
 
-public sealed record ConfirmOrderCommand(Guid OrderId, Guid PaymentId) : IRequest<ConfirmOrderResult>;
-
-internal sealed class ConfirmOrderCommandValidator : AbstractValidator<ConfirmOrderCommand>
-{
-    public ConfirmOrderCommandValidator()
-    {
-        RuleFor(x => x.OrderId).NotEmpty().WithMessage("Order ID is required.");
-        RuleFor(x => x.PaymentId).NotEmpty().WithMessage("Payment ID is required.");
-    }
-}
+public sealed record ConfirmOrderCommand(Guid OrderId) : IRequest<ConfirmOrderResult>;
 
 internal sealed class ConfirmOrderCommandHandler(
     BookingDbContext db,
@@ -28,24 +18,19 @@ internal sealed class ConfirmOrderCommandHandler(
     TicketQrSigner qrSigner)
     : IRequestHandler<ConfirmOrderCommand, ConfirmOrderResult>
 {
+    private const string SeatCasSavepoint = "before_seat_cas";
+
     public async Task<ConfirmOrderResult> Handle(ConfirmOrderCommand request, CancellationToken ct)
     {
         DateTimeOffset now = timeProvider.GetUtcNow();
 
-        ConfirmOrderResult? result = await TryConfirmAsync(request.OrderId, now, ct);
-        return result ?? await CompensateAsync(request.OrderId, now, ct);
-    }
-
-    /// <summary>Returns null when the all-or-nothing seat CAS fell short (transaction rolled back).</summary>
-    private async Task<ConfirmOrderResult?> TryConfirmAsync(Guid orderId, DateTimeOffset now, CancellationToken ct)
-    {
         await using IDbContextTransaction tx =
             await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         try
         {
-            var order = await LockOrderAsync(orderId, ct);
+            var order = await LockOrderAsync(request.OrderId, ct);
 
-            if (TryResolveTerminalOutcome(orderId, order.Status) is { } terminal)
+            if (TryResolveTerminalOutcome(request.OrderId, order.Status) is { } terminal)
             {
                 await tx.CommitAsync(ct);
                 return terminal;
@@ -53,20 +38,28 @@ internal sealed class ConfirmOrderCommandHandler(
 
             if (order.Status != OrderStatus.Pending || order.ExpiresAt <= now)
             {
-                await MarkRefundRequiredAsync(orderId, now, ct);
+                await MarkRefundRequiredAsync(request.OrderId, now, ct);
                 await tx.CommitAsync(ct);
                 return new ConfirmOrderResult(
-                    orderId, ConfirmOrderOutcome.RefundRequired, OrderStatus.RefundRequired, 0);
+                    request.OrderId, ConfirmOrderOutcome.RefundRequired, OrderStatus.RefundRequired);
             }
 
             List<Guid> eventSeatIds = await db.OrderItems
                 .AsNoTracking()
-                .Where(oi => oi.OrderId == orderId)
+                .Where(oi => oi.OrderId == request.OrderId)
                 .Select(oi => oi.EventSeatId)
                 .ToListAsync(ct);
 
+            if (eventSeatIds.Count == 0)
+            {
+                throw new InvalidOperationException($"Order '{request.OrderId}' has no order items.");
+            }
+
+            await tx.CreateSavepointAsync(SeatCasSavepoint, ct);
+
             int affected = await db.EventSeats
-                .Where(es => es.CurrentOrderId == orderId
+                .Where(es => eventSeatIds.Contains(es.Id)
+                          && es.CurrentOrderId == request.OrderId
                           && es.Status == EventSeatStatus.Held
                           && es.OwnerUserId == order.UserId
                           && es.HeldUntil > now)
@@ -77,46 +70,28 @@ internal sealed class ConfirmOrderCommandHandler(
 
             if (affected != eventSeatIds.Count)
             {
-                await tx.RollbackAsync(CancellationToken.None);
-                return null;
+                await tx.RollbackToSavepointAsync(SeatCasSavepoint, CancellationToken.None);
+                await MarkRefundRequiredAsync(request.OrderId, now, ct);
+                await tx.CommitAsync(ct);
+                return new ConfirmOrderResult(
+                    request.OrderId, ConfirmOrderOutcome.RefundRequired, OrderStatus.RefundRequired);
             }
 
-            await db.Orders
-                .Where(o => o.Id == orderId && o.Status == OrderStatus.Pending)
+            int updated = await db.Orders
+                .Where(o => o.Id == request.OrderId && o.Status == OrderStatus.Pending)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(o => o.Status, OrderStatus.Paid)
                     .SetProperty(o => o.UpdatedAt, (DateTimeOffset?)now), ct);
 
-            await IssueTicketsAsync(orderId, order.EventId, order.UserId, eventSeatIds, ct);
-            await tx.CommitAsync(ct);
-
-            return new ConfirmOrderResult(orderId, ConfirmOrderOutcome.Confirmed, OrderStatus.Paid, eventSeatIds.Count);
-        }
-        catch
-        {
-            await tx.RollbackAsync(CancellationToken.None);
-            throw;
-        }
-    }
-
-    private async Task<ConfirmOrderResult> CompensateAsync(Guid orderId, DateTimeOffset now, CancellationToken ct)
-    {
-        await using IDbContextTransaction tx =
-            await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        try
-        {
-            var order = await LockOrderAsync(orderId, ct);
-            if (TryResolveTerminalOutcome(orderId, order.Status) is { } terminal)
+            if (updated != 1)
             {
-                await tx.CommitAsync(ct);
-                return terminal;
+                throw new InvalidOperationException($"Unable to transition order '{request.OrderId}' to Paid.");
             }
 
-            await MarkRefundRequiredAsync(orderId, now, ct);
+            await IssueTicketsAsync(request.OrderId, order.EventId, order.UserId, eventSeatIds, ct);
             await tx.CommitAsync(ct);
 
-            return new ConfirmOrderResult(
-                orderId, ConfirmOrderOutcome.RefundRequired, OrderStatus.RefundRequired, 0);
+            return new ConfirmOrderResult(request.OrderId, ConfirmOrderOutcome.Confirmed, OrderStatus.Paid);
         }
         catch
         {
@@ -127,9 +102,11 @@ internal sealed class ConfirmOrderCommandHandler(
 
     private static ConfirmOrderResult? TryResolveTerminalOutcome(Guid orderId, OrderStatus status) => status switch
     {
-        OrderStatus.Paid => new ConfirmOrderResult(orderId, ConfirmOrderOutcome.AlreadyPaid, OrderStatus.Paid, 0),
-        OrderStatus.RefundRequired or OrderStatus.Refunded =>
-            new ConfirmOrderResult(orderId, ConfirmOrderOutcome.RefundRequired, status, 0),
+        OrderStatus.Paid => new ConfirmOrderResult(orderId, ConfirmOrderOutcome.AlreadyPaid, OrderStatus.Paid),
+        OrderStatus.RefundRequired =>
+            new ConfirmOrderResult(orderId, ConfirmOrderOutcome.RefundRequired, OrderStatus.RefundRequired),
+        OrderStatus.Refunded =>
+            new ConfirmOrderResult(orderId, ConfirmOrderOutcome.AlreadyRefunded, OrderStatus.Refunded),
         _ => null
     };
 
@@ -148,7 +125,7 @@ internal sealed class ConfirmOrderCommandHandler(
 
     private async Task MarkRefundRequiredAsync(Guid orderId, DateTimeOffset now, CancellationToken ct)
     {
-        await db.Orders
+        int updated = await db.Orders
             .Where(o => o.Id == orderId
                      && (o.Status == OrderStatus.Pending
                          || o.Status == OrderStatus.Expired
@@ -156,6 +133,11 @@ internal sealed class ConfirmOrderCommandHandler(
             .ExecuteUpdateAsync(s => s
                 .SetProperty(o => o.Status, OrderStatus.RefundRequired)
                 .SetProperty(o => o.UpdatedAt, (DateTimeOffset?)now), ct);
+
+        if (updated != 1)
+        {
+            throw new InvalidOperationException($"Unable to transition order '{orderId}' to RefundRequired.");
+        }
 
         await db.EventSeats
             .Where(es => es.CurrentOrderId == orderId && es.Status == EventSeatStatus.Held)
@@ -167,54 +149,22 @@ internal sealed class ConfirmOrderCommandHandler(
                 .SetProperty(es => es.UpdatedAt, (DateTimeOffset?)now), ct);
     }
 
-    private async Task IssueTicketsAsync(
+    private Task<int> IssueTicketsAsync(
         Guid orderId,
         Guid eventId,
         Guid userId,
         List<Guid> eventSeatIds,
         CancellationToken ct)
     {
-        const int maxAttempts = 5;
-        HashSet<string> codes = [];
-        List<string> taken = [];
-
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        foreach (Guid eventSeatId in eventSeatIds)
         {
-            while (codes.Count < eventSeatIds.Count)
-            {
-                codes.Add(TicketCodeGenerator.Generate());
-            }
-
-            taken = await db.Tickets
-                .AsNoTracking()
-                .Where(t => codes.Contains(t.TicketCode))
-                .Select(t => t.TicketCode)
-                .ToListAsync(ct);
-
-            if (taken.Count == 0)
-            {
-                break;
-            }
-
-            codes.ExceptWith(taken);
-        }
-
-        if (taken.Count > 0)
-        {
-            throw new InvalidOperationException("Unable to generate unique ticket codes after maximum attempts.");
-        }
-
-        string[] codeList = [.. codes];
-        for (int i = 0; i < eventSeatIds.Count; i++)
-        {
-            Guid eventSeatId = eventSeatIds[i];
-            string ticketCode = codeList[i];
             Guid ticketId = Guid.CreateVersion7();
+            string ticketCode = TicketCodeGenerator.Generate();
             string qrPayload = qrSigner.Sign(ticketId, ticketCode, eventId, eventSeatId);
 
             db.Tickets.Add(new Ticket(ticketId, orderId, eventId, eventSeatId, userId, ticketCode, qrPayload));
         }
 
-        await db.SaveChangesAsync(ct);
+        return db.SaveChangesAsync(ct);
     }
 }

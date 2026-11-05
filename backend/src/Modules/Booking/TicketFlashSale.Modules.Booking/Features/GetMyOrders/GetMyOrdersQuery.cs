@@ -1,4 +1,3 @@
-using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TicketFlashSale.Modules.Booking.Contracts;
@@ -13,21 +12,6 @@ public sealed record GetMyOrdersQuery(
     OrderStatus? Status = null,
     int PageNumber = 1,
     int PageSize = 20) : IRequest<SliceResult<OrderSummaryDto>>;
-
-internal sealed class GetMyOrdersQueryValidator : AbstractValidator<GetMyOrdersQuery>
-{
-    public GetMyOrdersQueryValidator()
-    {
-        RuleFor(x => x.UserId)
-            .NotEmpty()
-            .WithMessage("User ID is required.");
-
-        RuleFor(x => x.Status)
-            .IsInEnum()
-            .When(x => x.Status.HasValue)
-            .WithMessage("Invalid order status filter.");
-    }
-}
 
 internal sealed class GetMyOrdersQueryHandler(
     BookingDbContext db,

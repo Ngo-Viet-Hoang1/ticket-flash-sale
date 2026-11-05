@@ -1,4 +1,3 @@
-using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TicketFlashSale.Modules.Booking.Contracts;
@@ -9,20 +8,6 @@ using TicketFlashSale.Shared.Exceptions;
 namespace TicketFlashSale.Modules.Booking.Features.GetOrderById;
 
 public sealed record GetOrderByIdQuery(Guid OrderId, Guid CurrentUserId) : IRequest<OrderDetailsDto>;
-
-internal sealed class GetOrderByIdQueryValidator : AbstractValidator<GetOrderByIdQuery>
-{
-    public GetOrderByIdQueryValidator()
-    {
-        RuleFor(x => x.OrderId)
-            .NotEmpty()
-            .WithMessage("Order ID is required.");
-
-        RuleFor(x => x.CurrentUserId)
-            .NotEmpty()
-            .WithMessage("User ID is required.");
-    }
-}
 
 internal sealed class GetOrderByIdQueryHandler(
     BookingDbContext db,

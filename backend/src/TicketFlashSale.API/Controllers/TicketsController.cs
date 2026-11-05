@@ -18,7 +18,6 @@ public sealed class TicketsController(
     [HttpGet]
     [ProducesResponseType<SliceResult<TicketSummaryResponse>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyTickets(
-        [FromQuery] Guid? eventId,
         [FromQuery] Guid? orderId,
         [FromQuery] TicketStatus? status,
         [FromQuery] int pageNumber = 1,
@@ -27,7 +26,6 @@ public sealed class TicketsController(
     {
         SliceResult<TicketSummaryResponse> result = await ticketComposition.GetMyTicketsAsync(
             executionContext.UserId,
-            eventId,
             orderId,
             status,
             pageNumber,

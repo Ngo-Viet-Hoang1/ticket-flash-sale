@@ -1,4 +1,3 @@
-using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using TicketFlashSale.Modules.Booking.Contracts;
@@ -8,15 +7,6 @@ using TicketFlashSale.Shared.Exceptions;
 namespace TicketFlashSale.Modules.Booking.Features.GetTicketById;
 
 public sealed record GetTicketByIdQuery(Guid TicketId, Guid CurrentUserId) : IRequest<TicketDetailsDto>;
-
-internal sealed class GetTicketByIdQueryValidator : AbstractValidator<GetTicketByIdQuery>
-{
-    public GetTicketByIdQueryValidator()
-    {
-        RuleFor(x => x.TicketId).NotEmpty().WithMessage("Ticket ID is required.");
-        RuleFor(x => x.CurrentUserId).NotEmpty().WithMessage("User ID is required.");
-    }
-}
 
 internal sealed class GetTicketByIdQueryHandler(BookingDbContext db)
     : IRequestHandler<GetTicketByIdQuery, TicketDetailsDto>
@@ -29,7 +19,6 @@ internal sealed class GetTicketByIdQueryHandler(BookingDbContext db)
             .Select(t => new
             {
                 t.Id,
-                t.OrderId,
                 t.EventId,
                 t.UserId,
                 t.TicketCode,
@@ -40,9 +29,7 @@ internal sealed class GetTicketByIdQueryHandler(BookingDbContext db)
                 t.EventSeat.TierName,
                 t.EventSeat.UnitPrice,
                 t.Order.Currency,
-                t.CreatedAt,
-                t.QrPayload,
-                t.CheckedInAt
+                t.QrPayload
             })
             .FirstOrDefaultAsync(ct);
 
@@ -58,19 +45,15 @@ internal sealed class GetTicketByIdQueryHandler(BookingDbContext db)
 
         return new TicketDetailsDto(
             ticket.Id,
-            ticket.OrderId,
             ticket.EventId,
             ticket.TicketCode,
             ticket.Status,
             ticket.SectionName,
-            $"{ticket.RowLabel}{ticket.SeatNumber}",
+            ticket.RowLabel,
+            ticket.SeatNumber,
             ticket.TierName,
             ticket.UnitPrice,
             ticket.Currency,
-            ticket.CreatedAt,
-            ticket.RowLabel,
-            ticket.SeatNumber,
-            ticket.QrPayload,
-            ticket.CheckedInAt);
+            ticket.QrPayload);
     }
 }

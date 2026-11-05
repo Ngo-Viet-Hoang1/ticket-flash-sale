@@ -48,48 +48,36 @@ public enum ConfirmOrderOutcome
 {
     Confirmed = 0,
     AlreadyPaid = 1,
-    RefundRequired = 2
+    RefundRequired = 2,
+    AlreadyRefunded = 3
 }
 
 public sealed record ConfirmOrderResult(
     Guid OrderId,
     ConfirmOrderOutcome Outcome,
-    OrderStatus OrderStatus,
-    int TicketCount);
-
-public sealed record OrderPaymentInfoDto(
-    Guid OrderId,
-    Guid UserId,
-    OrderStatus Status,
-    decimal TotalAmount,
-    string Currency);
+    OrderStatus OrderStatus);
 
 public sealed record TicketSummaryDto(
     Guid TicketId,
-    Guid OrderId,
     Guid EventId,
     string TicketCode,
     TicketStatus Status,
     string SectionName,
-    string SeatLabel,
+    string RowLabel,
+    int SeatNumber,
     string TierName,
     decimal UnitPrice,
-    string Currency,
-    DateTimeOffset CreatedAt);
+    string Currency);
 
 public sealed record TicketDetailsDto(
     Guid TicketId,
-    Guid OrderId,
     Guid EventId,
     string TicketCode,
     TicketStatus Status,
     string SectionName,
-    string SeatLabel,
+    string RowLabel,
+    int SeatNumber,
     string TierName,
     decimal UnitPrice,
     string Currency,
-    DateTimeOffset CreatedAt,
-    string RowLabel,
-    int SeatNumber,
-    string QrPayload,
-    DateTimeOffset? CheckedInAt);
+    string QrPayload);

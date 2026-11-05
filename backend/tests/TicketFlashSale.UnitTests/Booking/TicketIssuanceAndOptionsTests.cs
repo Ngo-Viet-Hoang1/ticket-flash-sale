@@ -1,11 +1,6 @@
 using Microsoft.Extensions.Options;
 using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Booking.Data.Entities;
-using TicketFlashSale.Modules.Booking.Features.ConfirmOrder;
-using TicketFlashSale.Modules.Booking.Features.GetMyTickets;
-using TicketFlashSale.Modules.Booking.Features.GetOrderPaymentInfo;
-using TicketFlashSale.Modules.Booking.Features.GetTicketById;
-using TicketFlashSale.Modules.Booking.Features.MarkOrderRefunded;
 using TicketFlashSale.Modules.Booking.Options;
 using TicketFlashSale.Modules.Booking.Services;
 
@@ -116,20 +111,5 @@ public class TicketIssuanceAndOptionsTests
         Order pendingOrder = new(Guid.CreateVersion7(), Guid.CreateVersion7(), 100m, "USD", expiresAt);
         Action invalidRefund = () => pendingOrder.MarkRefunded();
         invalidRefund.Should().Throw<InvalidOperationException>();
-    }
-
-    [Fact]
-    public void Stage12BookingValidators_InvalidInputs_ShouldFail()
-    {
-        new ConfirmOrderCommandValidator().Validate(new ConfirmOrderCommand(Guid.Empty, Guid.Empty))
-            .IsValid.Should().BeFalse();
-        new GetOrderPaymentInfoQueryValidator().Validate(new GetOrderPaymentInfoQuery(Guid.Empty))
-            .IsValid.Should().BeFalse();
-        new MarkOrderRefundedCommandValidator().Validate(new MarkOrderRefundedCommand(Guid.Empty))
-            .IsValid.Should().BeFalse();
-        new GetMyTicketsQueryValidator().Validate(new GetMyTicketsQuery(Guid.Empty, Status: (TicketStatus)99))
-            .IsValid.Should().BeFalse();
-        new GetTicketByIdQueryValidator().Validate(new GetTicketByIdQuery(Guid.Empty, Guid.Empty))
-            .IsValid.Should().BeFalse();
     }
 }
