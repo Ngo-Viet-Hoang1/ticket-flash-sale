@@ -6,20 +6,28 @@ namespace TicketFlashSale.UnitTests.Payments;
 public class PaymentDomainEntityTests
 {
     [Fact]
-    public void PaymentTransaction_ValidConstruction_ShouldStartPendingWithUpperCurrency()
+    public void PaymentTransaction_ValidConstruction_ShouldSetStatusUpperCurrencyAndOptionalFields()
     {
         Guid orderId = Guid.CreateVersion7();
         Guid userId = Guid.CreateVersion7();
 
-        PaymentTransaction tx = new(orderId, userId, "MockPay", 125.50m, "usd", "mock_txn_1");
+        PaymentTransaction succeeded = new(
+            orderId, userId, "MockPay", 125.50m, "usd", PaymentStatus.Succeeded, "mock_txn_1", null);
 
-        tx.OrderId.Should().Be(orderId);
-        tx.UserId.Should().Be(userId);
-        tx.Provider.Should().Be("MockPay");
-        tx.Amount.Should().Be(125.50m);
-        tx.Currency.Should().Be("USD");
-        tx.Status.Should().Be(PaymentStatus.Pending);
-        tx.ProviderTransactionId.Should().Be("mock_txn_1");
+        succeeded.OrderId.Should().Be(orderId);
+        succeeded.UserId.Should().Be(userId);
+        succeeded.Provider.Should().Be("MockPay");
+        succeeded.Amount.Should().Be(125.50m);
+        succeeded.Currency.Should().Be("USD");
+        succeeded.Status.Should().Be(PaymentStatus.Succeeded);
+        succeeded.ProviderTransactionId.Should().Be("mock_txn_1");
+        succeeded.FailureReason.Should().BeNull();
+
+        PaymentTransaction failed = new(
+            orderId, userId, "MockPay", 125.50m, "usd", PaymentStatus.Failed, null, "Card declined");
+        failed.Status.Should().Be(PaymentStatus.Failed);
+        failed.ProviderTransactionId.Should().BeNull();
+        failed.FailureReason.Should().Be("Card declined");
     }
 
     [Fact]
@@ -27,52 +35,18 @@ public class PaymentDomainEntityTests
     {
         Guid id = Guid.CreateVersion7();
 
-        Action emptyOrder = () => _ = new PaymentTransaction(Guid.Empty, id, "MockPay", 10m, "USD", null);
-        Action emptyUser = () => _ = new PaymentTransaction(id, Guid.Empty, "MockPay", 10m, "USD", null);
-        Action negativeAmount = () => _ = new PaymentTransaction(id, id, "MockPay", -1m, "USD", null);
-        Action emptyProvider = () => _ = new PaymentTransaction(id, id, " ", 10m, "USD", null);
+        Action emptyOrder = () => _ = new PaymentTransaction(Guid.Empty, id, "MockPay", 10m, "USD", PaymentStatus.Succeeded, null, null);
+        Action emptyUser = () => _ = new PaymentTransaction(id, Guid.Empty, "MockPay", 10m, "USD", PaymentStatus.Succeeded, null, null);
+        Action negativeAmount = () => _ = new PaymentTransaction(id, id, "MockPay", -1m, "USD", PaymentStatus.Succeeded, null, null);
+        Action emptyProvider = () => _ = new PaymentTransaction(id, id, " ", 10m, "USD", PaymentStatus.Succeeded, null, null);
+        Action emptyCurrency = () => _ = new PaymentTransaction(id, id, "MockPay", 10m, " ", PaymentStatus.Succeeded, null, null);
+        Action invalidStatus = () => _ = new PaymentTransaction(id, id, "MockPay", 10m, "USD", (PaymentStatus)99, null, null);
 
         emptyOrder.Should().Throw<ArgumentException>();
         emptyUser.Should().Throw<ArgumentException>();
         negativeAmount.Should().Throw<ArgumentOutOfRangeException>();
         emptyProvider.Should().Throw<ArgumentException>();
-    }
-
-    [Theory]
-    [InlineData(PaymentStatus.Pending, PaymentStatus.Succeeded, true)]
-    [InlineData(PaymentStatus.Pending, PaymentStatus.Failed, true)]
-    [InlineData(PaymentStatus.Failed, PaymentStatus.Succeeded, true)]
-    [InlineData(PaymentStatus.Succeeded, PaymentStatus.Refunded, true)]
-    [InlineData(PaymentStatus.Refunded, PaymentStatus.Succeeded, false)]
-    [InlineData(PaymentStatus.Succeeded, PaymentStatus.Failed, false)]
-    [InlineData(PaymentStatus.Pending, PaymentStatus.Refunded, false)]
-    [InlineData(PaymentStatus.Failed, PaymentStatus.Refunded, false)]
-    public void PaymentTransaction_CanTransition_ShouldEnforceStateMachine(
-        PaymentStatus from,
-        PaymentStatus to,
-        bool expected)
-    {
-        PaymentTransaction.CanTransition(from, to).Should().Be(expected);
-    }
-
-    [Fact]
-    public void Refund_ValidAndInvalidGuards_ShouldBehaveCorrectly()
-    {
-        Guid paymentId = Guid.CreateVersion7();
-        Guid orderId = Guid.CreateVersion7();
-
-        Refund refund = new(paymentId, orderId, 99m, "usd", "Late payment", "mock_refund_1");
-        refund.Currency.Should().Be("USD");
-        refund.Status.Should().Be(Refund.SucceededStatus);
-
-        Action emptyPayment = () => _ = new Refund(Guid.Empty, orderId, 10m, "USD", "reason", "ref");
-        Action emptyOrder = () => _ = new Refund(paymentId, Guid.Empty, 10m, "USD", "reason", "ref");
-        Action negative = () => _ = new Refund(paymentId, orderId, -0.01m, "USD", "reason", "ref");
-        Action emptyReason = () => _ = new Refund(paymentId, orderId, 10m, "USD", "", "ref");
-
-        emptyPayment.Should().Throw<ArgumentException>();
-        emptyOrder.Should().Throw<ArgumentException>();
-        negative.Should().Throw<ArgumentOutOfRangeException>();
-        emptyReason.Should().Throw<ArgumentException>();
+        emptyCurrency.Should().Throw<ArgumentException>();
+        invalidStatus.Should().Throw<ArgumentOutOfRangeException>();
     }
 }

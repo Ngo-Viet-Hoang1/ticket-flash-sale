@@ -30,12 +30,7 @@ internal sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration
 
         builder.HasIndex(p => p.OrderId, "ux_payment_transactions_order_succeeded")
             .IsUnique()
-            .HasFilter("status IN ('Succeeded', 'Refunded')")
+            .HasFilter("status = 'Succeeded'")
             .HasDatabaseName("ux_payment_transactions_order_succeeded");
-
-        builder.HasIndex(p => p.OrderId, "ux_payment_transactions_order_pending")
-            .IsUnique()
-            .HasFilter("status = 'Pending'")
-            .HasDatabaseName("ux_payment_transactions_order_pending");
     }
 }

@@ -1,16 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TicketFlashSale.IntegrationTests.Booking;
 using TicketFlashSale.Modules.Booking.Contracts;
 using TicketFlashSale.Modules.Booking.Data;
 using TicketFlashSale.Modules.Booking.Data.Entities;
+using TicketFlashSale.Modules.Booking.Features.ConfirmOrder;
 using TicketFlashSale.Modules.Events.Data;
 using TicketFlashSale.Modules.Payments.Contracts;
 using TicketFlashSale.Modules.Payments.Data;
-using TicketFlashSale.Modules.Payments.Data.Entities;
 
 namespace TicketFlashSale.IntegrationTests.Payments;
 
@@ -20,7 +20,7 @@ public sealed class PaymentsRaceConditionTests(BookingOrdersFixture fixture)
     private readonly AtomicCasOrdersWebAppFactory _factory = fixture.AtomicCas;
 
     [Fact]
-    public async Task LateWebhookAfterExpiryAndInlineCasReclaim_ShouldMarkOrderARefundRequiredPreserveUserBSeatAndReleaseUnclaimedSeat()
+    public async Task ConfirmOrder_AfterExpiryAndInlineCasReclaim_ShouldMarkOrderARefundRequiredPreserveUserBSeatAndReleaseUnclaimedSeat()
     {
         try
         {
@@ -32,22 +32,12 @@ public sealed class PaymentsRaceConditionTests(BookingOrdersFixture fixture)
             Guid userB = Guid.NewGuid();
             using HttpClient clientA = _factory.CreateAuthorizedClient(userA);
             using HttpClient clientB = _factory.CreateAuthorizedClient(userB);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
 
-            // 1. User A creates Order A [S1, S2] + initiates checkout
+            // 1. User A creates Order A [S1, S2]
             OrderDetailsDto orderA = (await (await clientA.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seat1, seat2])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            PaymentSessionDto paymentA = (await (await clientA.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(orderA.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
 
             // 2. Advance clock +5m 1s so Order A's hold expires
             _factory.Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
@@ -59,27 +49,20 @@ public sealed class PaymentsRaceConditionTests(BookingOrdersFixture fixture)
             orderBResp.StatusCode.Should().Be(HttpStatusCode.Created);
             OrderDetailsDto orderB = (await orderBResp.Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            // 4. Late payment.succeeded webhook arrives for Order A
-            string lateEventId = $"evt_late_{Guid.CreateVersion7():N}";
-            using HttpRequestMessage lateWebhookReq = OrdersWebAppFactory.CreateSignedWebhookRequest(new PaymentWebhookRequest(
-                "MockPay",
-                lateEventId,
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                paymentA.PaymentId,
-                orderA.OrderId,
-                orderA.TotalAmount,
-                orderA.Currency,
-                FailureReason: null));
+            // 4. Late ConfirmOrderCommand arrives for Order A
+            await using (AsyncServiceScope confirmScope = _factory.Services.CreateAsyncScope())
+            {
+                ISender sender = confirmScope.ServiceProvider.GetRequiredService<ISender>();
+                ConfirmOrderResult result = await sender.Send(new ConfirmOrderCommand(orderA.OrderId));
+                result.OrderId.Should().Be(orderA.OrderId);
+                result.Outcome.Should().Be(ConfirmOrderOutcome.RefundRequired);
+                result.OrderStatus.Should().Be(OrderStatus.RefundRequired);
 
-            HttpResponseMessage lateWebhookResp = await anonymousClient.SendAsync(lateWebhookReq);
-            lateWebhookResp.StatusCode.Should().Be(HttpStatusCode.OK);
-
-            PaymentWebhookResultDto? lateResult = await lateWebhookResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            lateResult.Should().NotBeNull();
-            lateResult!.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
-            lateResult.OrderStatus.Should().Be(nameof(OrderStatus.RefundRequired));
-            lateResult.Outcome.Should().Be(WebhookOutcome.RefundRequired);
-            lateResult.Duplicate.Should().BeFalse();
+                // Idempotent replay must also return RefundRequired
+                ConfirmOrderResult replay = await sender.Send(new ConfirmOrderCommand(orderA.OrderId));
+                replay.Outcome.Should().Be(ConfirmOrderOutcome.RefundRequired);
+                replay.OrderStatus.Should().Be(OrderStatus.RefundRequired);
+            }
 
             // 5. Verify invariants: Order A = RefundRequired, S1 owned by User B, S2 released to Available, 0 tickets for User A, oversell_count = 0
             await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
@@ -110,112 +93,33 @@ public sealed class PaymentsRaceConditionTests(BookingOrdersFixture fixture)
     }
 
     [Fact]
-    public async Task RefundFlow_IdempotentOnRefundRequired_AndRejectsPendingOrPaidWith409NotRefundable()
+    public async Task PayOrder_After5MinuteExpiry_ShouldRejectWith409OrderExpiredAndRecordZeroPayment()
     {
         try
         {
-            IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(3);
-            Guid userA = Guid.NewGuid();
-            using HttpClient clientA = _factory.CreateAuthorizedClient(userA);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
+            IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(1);
+            Guid userId = Guid.NewGuid();
+            using HttpClient client = _factory.CreateAuthorizedClient(userId);
 
-            // 1. Create Order A and drive it to RefundRequired via late webhook
-            OrderDetailsDto orderA = (await (await clientA.PostAsJsonAsync(
+            OrderDetailsDto order = (await (await client.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            PaymentSessionDto paymentA = (await (await clientA.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(orderA.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
             _factory.Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
 
-            using (HttpRequestMessage lateWebhookReq = OrdersWebAppFactory.CreateSignedWebhookRequest(new PaymentWebhookRequest(
-                "MockPay",
-                $"evt_refund_setup_{Guid.CreateVersion7():N}",
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                paymentA.PaymentId,
-                orderA.OrderId,
-                orderA.TotalAmount,
-                orderA.Currency,
-                FailureReason: null)))
-            {
-                HttpResponseMessage lateResp = await anonymousClient.SendAsync(lateWebhookReq);
-                lateResp.StatusCode.Should().Be(HttpStatusCode.OK);
-            }
+            HttpResponseMessage expiredResp = await client.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{order.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            expiredResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await OrdersWebAppFactory.ReadProblemCodeAsync(expiredResp)).Should().Be("Order.Expired");
 
-            // 2. First refund call -> 200 OK, Order = Refunded, Payment = Refunded, 1 refund row + Succeeded -> Refunded history
-            HttpResponseMessage refundResp1 = await clientA.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{orderA.OrderId}/refund",
-                new RefundOrderRequest("Late payment after hold expiry"));
-            refundResp1.StatusCode.Should().Be(HttpStatusCode.OK);
+            await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+            PaymentsDbContext paymentsDb = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+            BookingDbContext bookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
 
-            RefundDto? refund1 = await refundResp1.Content.ReadFromJsonAsync<RefundDto>(OrdersWebAppFactory.JsonOptions);
-            refund1.Should().NotBeNull();
-            refund1!.RefundId.Should().NotBeEmpty();
-            refund1.OrderId.Should().Be(orderA.OrderId);
-            refund1.PaymentId.Should().Be(paymentA.PaymentId);
-            refund1.Amount.Should().Be(orderA.TotalAmount);
-            refund1.Status.Should().Be("Succeeded");
-
-            // 3. Second refund call -> 200 OK returning the exact same RefundId without duplicate rows
-            HttpResponseMessage refundResp2 = await clientA.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{orderA.OrderId}/refund",
-                new RefundOrderRequest("Duplicate retry"));
-            refundResp2.StatusCode.Should().Be(HttpStatusCode.OK);
-
-            RefundDto? refund2 = await refundResp2.Content.ReadFromJsonAsync<RefundDto>(OrdersWebAppFactory.JsonOptions);
-            refund2.Should().NotBeNull();
-            refund2!.RefundId.Should().Be(refund1.RefundId);
-
-            await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
-            {
-                BookingDbContext bookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
-                PaymentsDbContext paymentsDb = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-
-                Order dbOrderA = await bookingDb.Orders.AsNoTracking().SingleAsync(o => o.Id == orderA.OrderId);
-                dbOrderA.Status.Should().Be(OrderStatus.Refunded);
-                dbOrderA.UpdatedAt.Should().NotBeNull();
-
-                PaymentTransaction dbPaymentA = await paymentsDb.PaymentTransactions.AsNoTracking().SingleAsync(p => p.Id == paymentA.PaymentId);
-                dbPaymentA.Status.Should().Be(PaymentStatus.Refunded);
-
-                (await paymentsDb.Refunds.CountAsync(r => r.OrderId == orderA.OrderId)).Should().Be(1);
-            }
-
-            // 4. Calling refund on Pending or Paid order -> 409 Order.NotRefundable
-            OrderDetailsDto pendingOrder = (await (await clientA.PostAsJsonAsync(
-                "/api/v1/orders",
-                new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[1]])))
-                .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            HttpResponseMessage pendingRefundResp = await clientA.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{pendingOrder.OrderId}/refund",
-                new RefundOrderRequest("Should fail on Pending"));
-            pendingRefundResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(pendingRefundResp)).Should().Be("Order.NotRefundable");
-
-            PaymentSessionDto paidSession = (await (await clientA.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(pendingOrder.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            HttpResponseMessage simResp = await clientA.PostAsJsonAsync(
-                $"/api/v1/payments/{paidSession.PaymentId}/simulate",
-                new SimulatePaymentRequest(SimulatedPaymentOutcome.Succeeded, FailureReason: null, ProviderEventId: null));
-            simResp.StatusCode.Should().Be(HttpStatusCode.OK);
-
-            HttpResponseMessage paidRefundResp = await clientA.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{pendingOrder.OrderId}/refund",
-                new RefundOrderRequest("Should fail on Paid"));
-            paidRefundResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(paidRefundResp)).Should().Be("Order.NotRefundable");
+            (await paymentsDb.PaymentTransactions.CountAsync(p => p.OrderId == order.OrderId)).Should().Be(0);
+            (await bookingDb.Tickets.CountAsync(t => t.OrderId == order.OrderId)).Should().Be(0);
         }
         finally
         {
@@ -225,45 +129,45 @@ public sealed class PaymentsRaceConditionTests(BookingOrdersFixture fixture)
     }
 
     [Fact]
-    public async Task SimulateLatePayment_OnExpiredOrderWithNoPriorCheckout_ShouldTransitionToRefundRequiredAndRejectActiveOrder()
+    public async Task ConfirmOrder_WhenAlreadyRefundedOrMissingOrderItems_ShouldReturnAlreadyRefundedAndThrowOnEmptyItems()
     {
         try
         {
-            IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(2);
+            IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(1);
             Guid userId = Guid.NewGuid();
             using HttpClient client = _factory.CreateAuthorizedClient(userId);
 
-            // 1. Active Pending order -> simulate-late must fail with 409 Order.NotPayable
             OrderDetailsDto order = (await (await client.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            HttpResponseMessage earlyResp = await client.PostAsync(
-                $"/api/v1/payments/orders/{order.OrderId}/simulate-late", null);
-            earlyResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(earlyResp)).Should().Be("Order.NotPayable");
-
-            // 2. Advance past 5m hold with zero prior checkout transactions -> simulate-late triggers RefundRequired -> Refunded
-            _factory.Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(2));
-
-            HttpResponseMessage lateResp = await client.PostAsync(
-                $"/api/v1/payments/orders/{order.OrderId}/simulate-late", null);
-            lateResp.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentWebhookResultDto? lateResult = await lateResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            lateResult!.Outcome.Should().Be(WebhookOutcome.RefundRequired);
-            lateResult.OrderStatus.Should().Be(nameof(OrderStatus.RefundRequired));
-
-            HttpResponseMessage refundResp = await client.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{order.OrderId}/refund",
-                new RefundOrderRequest("Late simulation refund"));
-            refundResp.StatusCode.Should().Be(HttpStatusCode.OK);
-
             await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
             BookingDbContext bookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
-            Order dbOrder = await bookingDb.Orders.AsNoTracking().SingleAsync(o => o.Id == order.OrderId);
-            dbOrder.Status.Should().Be(OrderStatus.Refunded);
-            (await bookingDb.Tickets.CountAsync(t => t.OrderId == order.OrderId)).Should().Be(0);
+            ISender sender = scope.ServiceProvider.GetRequiredService<ISender>();
+
+            // 1. Order in Refunded status -> AlreadyRefunded
+            await bookingDb.Orders
+                .Where(o => o.Id == order.OrderId)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatus.Refunded));
+
+            ConfirmOrderResult refundedResult = await sender.Send(new ConfirmOrderCommand(order.OrderId));
+            refundedResult.Outcome.Should().Be(ConfirmOrderOutcome.AlreadyRefunded);
+            refundedResult.OrderStatus.Should().Be(OrderStatus.Refunded);
+
+            // 2. Pending order with 0 OrderItems -> throws InvalidOperationException
+            Order emptyOrder = new(
+                Guid.NewGuid(),
+                EventsDataSeeder.FlagshipEventId,
+                0m,
+                "USD",
+                _factory.Clock.GetUtcNow().AddMinutes(5));
+            bookingDb.Orders.Add(emptyOrder);
+            await bookingDb.SaveChangesAsync();
+
+            Func<Task> act = async () => await sender.Send(new ConfirmOrderCommand(emptyOrder.Id));
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*no order items*");
         }
         finally
         {

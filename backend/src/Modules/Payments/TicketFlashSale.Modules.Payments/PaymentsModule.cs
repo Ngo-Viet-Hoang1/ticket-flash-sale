@@ -5,10 +5,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using TicketFlashSale.Modules.Payments.Contracts;
 using TicketFlashSale.Modules.Payments.Data;
 using TicketFlashSale.Modules.Payments.Options;
-using TicketFlashSale.Modules.Payments.Services;
 using TicketFlashSale.Shared.Persistence.Interceptors;
 
 namespace TicketFlashSale.Modules.Payments;
@@ -47,8 +45,6 @@ public static class PaymentsModule
                 .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>());
         });
 
-        services.AddSingleton<IPaymentGateway, MockPayGateway>();
-        services.AddSingleton<IWebhookSignatureVerifier>(sp => sp.GetRequiredService<IPaymentGateway>());
         services.AddValidatorsFromAssembly(typeof(PaymentsModule).Assembly, includeInternalTypes: true);
 
         return services;

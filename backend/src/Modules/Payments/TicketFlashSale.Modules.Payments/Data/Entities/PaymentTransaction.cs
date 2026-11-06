@@ -10,7 +10,7 @@ internal sealed class PaymentTransaction : Entity<Guid>
     public string Provider { get; private set; } = string.Empty;
     public decimal Amount { get; private set; }
     public string Currency { get; private set; } = "USD";
-    public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
+    public PaymentStatus Status { get; private set; }
     public string? ProviderTransactionId { get; private set; }
     public string? FailureReason { get; private set; }
 
@@ -24,7 +24,9 @@ internal sealed class PaymentTransaction : Entity<Guid>
         string provider,
         decimal amount,
         string currency,
-        string? providerTransactionId)
+        PaymentStatus status,
+        string? providerTransactionId,
+        string? failureReason)
     {
         if (orderId == Guid.Empty)
         {
@@ -40,21 +42,18 @@ internal sealed class PaymentTransaction : Entity<Guid>
         ArgumentException.ThrowIfNullOrWhiteSpace(currency);
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
 
+        if (!Enum.IsDefined(status))
+        {
+            throw new ArgumentOutOfRangeException(nameof(status), status, "Invalid payment status.");
+        }
+
         OrderId = orderId;
         UserId = userId;
         Provider = provider;
         Amount = amount;
         Currency = currency.ToUpperInvariant();
+        Status = status;
         ProviderTransactionId = providerTransactionId;
-        Status = PaymentStatus.Pending;
+        FailureReason = failureReason;
     }
-
-    public static bool CanTransition(PaymentStatus from, PaymentStatus to) => (from, to) switch
-    {
-        (PaymentStatus.Pending, PaymentStatus.Succeeded) => true,
-        (PaymentStatus.Pending, PaymentStatus.Failed) => true,
-        (PaymentStatus.Failed, PaymentStatus.Succeeded) => true,
-        (PaymentStatus.Succeeded, PaymentStatus.Refunded) => true,
-        _ => false
-    };
 }

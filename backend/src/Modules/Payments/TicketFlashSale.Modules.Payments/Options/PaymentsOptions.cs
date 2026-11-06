@@ -6,10 +6,8 @@ public sealed class PaymentsOptions
 {
     public const string SectionName = "Payments";
     public const string MockPayProvider = "MockPay";
-    public const int MinWebhookSecretLength = 32;
 
     public string Provider { get; set; } = MockPayProvider;
-    public string WebhookSecret { get; set; } = string.Empty;
     public bool EnableMockSimulation { get; set; }
 }
 
@@ -22,13 +20,6 @@ public sealed class PaymentsOptionsValidator : IValidateOptions<PaymentsOptions>
         if (string.IsNullOrWhiteSpace(options.Provider))
         {
             failures.Add("Payments:Provider is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.WebhookSecret)
-            || options.WebhookSecret.Length < PaymentsOptions.MinWebhookSecretLength)
-        {
-            failures.Add(
-                $"Payments:WebhookSecret must be at least {PaymentsOptions.MinWebhookSecretLength} characters long.");
         }
 
         if (options.EnableMockSimulation && options.Provider != PaymentsOptions.MockPayProvider)

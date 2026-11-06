@@ -8,8 +8,6 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
     public const string Schema = "payments";
 
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
-    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
-    public DbSet<Refund> Refunds => Set<Refund>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

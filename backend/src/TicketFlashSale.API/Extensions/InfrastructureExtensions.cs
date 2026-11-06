@@ -13,6 +13,14 @@ public static class InfrastructureExtensions
         IWebHostEnvironment environment,
         IConfiguration configuration)
     {
+        if (!environment.IsDevelopment()
+            && !environment.IsEnvironment("IntegrationTesting")
+            && configuration.GetValue<bool>("Payments:EnableMockSimulation"))
+        {
+            throw new InvalidOperationException(
+                "Payments:EnableMockSimulation cannot be enabled outside Development.");
+        }
+
         services.Configure<HostOptions>(options =>
         {
             options.ShutdownTimeout = TimeSpan.FromSeconds(environment.IsDevelopment() ? 2 : 30);

@@ -1,9 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using TicketFlashSale.API.Contracts;
 using TicketFlashSale.IntegrationTests.Booking;
 using TicketFlashSale.Modules.Booking.Contracts;
@@ -14,7 +16,6 @@ using TicketFlashSale.Modules.Events.Data;
 using TicketFlashSale.Modules.Payments.Contracts;
 using TicketFlashSale.Modules.Payments.Data;
 using TicketFlashSale.Modules.Payments.Data.Entities;
-using TicketFlashSale.Modules.Payments.Services;
 using TicketFlashSale.Shared.Pagination;
 
 namespace TicketFlashSale.IntegrationTests.Payments;
@@ -25,18 +26,13 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
     private readonly AtomicCasOrdersWebAppFactory _factory = fixture.AtomicCas;
 
     [Fact]
-    public async Task HappyPathE2E_CheckoutSignedWebhookTicketsAndOrderComposition_ShouldConfirmOrderIssueSignedTicketsAndRecordHistory()
+    public async Task HappyPathE2E_CreateOrderPayTicketsAndOrderComposition_ShouldConfirmOrderIssueSignedTicketsAndRecordPayment()
     {
         try
         {
             IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(2);
             Guid userId = Guid.NewGuid();
             using HttpClient userClient = _factory.CreateAuthorizedClient(userId);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
 
             // 1. CreateOrder
             HttpResponseMessage createResp = await userClient.PostAsJsonAsync(
@@ -48,71 +44,37 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
             createdOrder.Should().NotBeNull();
             createdOrder!.Items.Should().HaveCount(2);
 
-            // Verify additive EventTitle / EventDate / VenueName on GET /api/v1/orders/{id} & GET /api/v1/orders
+            // Verify nested EventBriefDto on GET /api/v1/orders/{id} & GET /api/v1/orders
             OrderDetailsResponse? composedOrder = await userClient.GetFromJsonAsync<OrderDetailsResponse>(
                 $"/api/v1/orders/{createdOrder.OrderId}",
                 OrdersWebAppFactory.JsonOptions);
             composedOrder.Should().NotBeNull();
-            composedOrder!.EventTitle.Should().NotBeNullOrWhiteSpace();
-            composedOrder.EventDate.Should().NotBeNull();
-            composedOrder.VenueName.Should().NotBeNullOrWhiteSpace();
+            composedOrder!.Event.Should().NotBeNull();
+            composedOrder.Event!.Title.Should().NotBeNullOrWhiteSpace();
+            composedOrder.Event.EventDate.Should().NotBe(default);
+            composedOrder.Event.VenueName.Should().NotBeNullOrWhiteSpace();
 
             SliceResult<OrderSummaryResponse>? orderList = await userClient.GetFromJsonAsync<SliceResult<OrderSummaryResponse>>(
                 "/api/v1/orders?pageNumber=1&pageSize=10",
                 OrdersWebAppFactory.JsonOptions);
             orderList.Should().NotBeNull();
             OrderSummaryResponse summaryItem = orderList!.Items.Single(o => o.OrderId == createdOrder.OrderId);
-            summaryItem.EventTitle.Should().Be(composedOrder.EventTitle);
-            summaryItem.EventDate.Should().Be(composedOrder.EventDate);
-            summaryItem.VenueName.Should().Be(composedOrder.VenueName);
+            summaryItem.Event.Should().Be(composedOrder.Event);
 
-            // 2. POST /api/v1/payments/checkout (and verify idempotent reuse on repeat call)
-            HttpResponseMessage checkoutResp1 = await userClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(createdOrder.OrderId));
-            checkoutResp1.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentSessionDto? session1 = await checkoutResp1.Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions);
-            session1.Should().NotBeNull();
-            session1!.OrderId.Should().Be(createdOrder.OrderId);
-            session1.Provider.Should().Be("MockPay");
-            session1.Amount.Should().Be(createdOrder.TotalAmount);
-            session1.Currency.Should().Be("USD");
-            session1.Status.Should().Be(PaymentStatus.Pending);
+            // 2. POST /api/v1/payments/mock/orders/{orderId}/pay
+            HttpResponseMessage payResp = await userClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{createdOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            payResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            HttpResponseMessage checkoutResp2 = await userClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(createdOrder.OrderId));
-            checkoutResp2.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentSessionDto? session2 = await checkoutResp2.Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions);
-            session2!.PaymentId.Should().Be(session1.PaymentId);
+            PayOrderResponse? payResult = await payResp.Content.ReadFromJsonAsync<PayOrderResponse>(OrdersWebAppFactory.JsonOptions);
+            payResult.Should().NotBeNull();
+            payResult!.PaymentId.Should().NotBeEmpty();
+            payResult.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
+            payResult.OrderStatus.Should().Be(OrderStatus.Paid);
+            payResult.FailureReason.Should().BeNull();
 
-            // 3. Signed POST /api/v1/payments/webhook (payment.succeeded)
-            string providerEventId = $"evt_e2e_{Guid.CreateVersion7():N}";
-            PaymentWebhookRequest webhookPayload = new(
-                "MockPay",
-                providerEventId,
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                session1.PaymentId,
-                createdOrder.OrderId,
-                createdOrder.TotalAmount,
-                createdOrder.Currency,
-                FailureReason: null);
-
-            using HttpRequestMessage signedReq = OrdersWebAppFactory.CreateSignedWebhookRequest(webhookPayload);
-            HttpResponseMessage webhookResp = await anonymousClient.SendAsync(signedReq);
-            webhookResp.StatusCode.Should().Be(HttpStatusCode.OK);
-
-            PaymentWebhookResultDto? webhookResult = await webhookResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            webhookResult.Should().NotBeNull();
-            webhookResult!.ProviderEventId.Should().Be(providerEventId);
-            webhookResult.PaymentId.Should().Be(session1.PaymentId);
-            webhookResult.OrderId.Should().Be(createdOrder.OrderId);
-            webhookResult.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
-            webhookResult.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
-            webhookResult.Outcome.Should().Be(WebhookOutcome.OrderConfirmed);
-            webhookResult.Duplicate.Should().BeFalse();
-
-            // 4. Verify Booking DB state: Order = Paid, EventSeats = Sold with HeldUntil == null, exact 2 Tickets
+            // 3. Verify Booking DB state: Order = Paid, EventSeats = Sold with HeldUntil == null, exact 2 Tickets
             List<Ticket> dbTickets;
             await using (AsyncServiceScope scope = _factory.Services.CreateAsyncScope())
             {
@@ -147,7 +109,7 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                 });
             }
 
-            // 5. Verify GET /api/v1/tickets & GET /api/v1/tickets/{id} + valid HMAC QrPayload
+            // 4. Verify GET /api/v1/tickets & GET /api/v1/tickets/{id} + valid HMAC QrPayload
             SliceResult<TicketSummaryResponse>? ticketsSlice = await userClient.GetFromJsonAsync<SliceResult<TicketSummaryResponse>>(
                 $"/api/v1/tickets?orderId={createdOrder.OrderId}",
                 OrdersWebAppFactory.JsonOptions);
@@ -155,10 +117,12 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
             ticketsSlice!.Items.Should().HaveCount(2);
             ticketsSlice.Items.Should().AllSatisfy(t =>
             {
-                t.OrderId.Should().Be(createdOrder.OrderId);
                 t.EventId.Should().Be(EventsDataSeeder.FlagshipEventId);
-                t.EventTitle.Should().Be(composedOrder.EventTitle);
-                t.VenueName.Should().Be(composedOrder.VenueName);
+                t.Event.Should().NotBeNull();
+                t.Event!.Title.Should().Be(composedOrder.Event.Title);
+                t.Event.VenueName.Should().Be(composedOrder.Event.VenueName);
+                t.RowLabel.Should().NotBeNullOrWhiteSpace();
+                t.SeatNumber.Should().BeGreaterThan(0);
                 t.Status.Should().Be(TicketStatus.Issued);
             });
 
@@ -172,20 +136,20 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                         OrdersWebAppFactory.JsonOptions);
                     ticketDetail.Should().NotBeNull();
                     ticketDetail!.TicketId.Should().Be(dbTicket.Id);
-                    ticketDetail.EventTitle.Should().Be(composedOrder.EventTitle);
-                    ticketDetail.VenueName.Should().Be(composedOrder.VenueName);
-                    ticketDetail.VenueAddress.Should().NotBeNullOrWhiteSpace();
+                    ticketDetail.Event.Should().Be(composedOrder.Event);
+                    ticketDetail.Event!.VenueAddress.Should().NotBeNullOrWhiteSpace();
                     qrSigner.Verify(ticketDetail.QrPayload, dbTicket.EventId, dbTicket.EventSeatId).Should().BeTrue();
                 }
             }
 
-            // 6. Verify persisted payment transaction and zero refunds
+            // 5. Verify persisted payment transaction
             await using (AsyncServiceScope paymentScope = _factory.Services.CreateAsyncScope())
             {
                 PaymentsDbContext paymentsDb = paymentScope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
                 (await paymentsDb.PaymentTransactions.CountAsync(tx =>
-                    tx.OrderId == createdOrder.OrderId && tx.Id == session1.PaymentId && tx.Status == PaymentStatus.Succeeded)).Should().Be(1);
-                (await paymentsDb.Refunds.CountAsync(r => r.OrderId == createdOrder.OrderId)).Should().Be(0);
+                    tx.OrderId == createdOrder.OrderId
+                    && tx.Id == payResult.PaymentId
+                    && tx.Status == PaymentStatus.Succeeded)).Should().Be(1);
             }
         }
         finally
@@ -196,16 +160,11 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
     }
 
     [Fact]
-    public async Task DuplicateWebhook_SequentialAndConcurrent_ShouldBeIdempotentWithZeroDuplicateRows()
+    public async Task DuplicatePay_ConcurrentAndSequential_ShouldEnforceSingleSucceededPaymentAndZeroDuplicateTickets()
     {
         try
         {
             IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(4);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
 
             // --- Part 1: Sequential Duplicate ---
             Guid seqUserId = Guid.NewGuid();
@@ -216,36 +175,19 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0], seats[1]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            PaymentSessionDto seqSession = (await (await seqUserClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(seqOrder.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            string seqEventId = $"evt_dup_seq_{Guid.CreateVersion7():N}";
-            PaymentWebhookRequest seqPayload = new(
-                "MockPay",
-                seqEventId,
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                seqSession.PaymentId,
-                seqOrder.OrderId,
-                seqOrder.TotalAmount,
-                seqOrder.Currency,
-                FailureReason: null);
-
-            using HttpRequestMessage seqReq1 = OrdersWebAppFactory.CreateSignedWebhookRequest(seqPayload);
-            HttpResponseMessage seqResp1 = await anonymousClient.SendAsync(seqReq1);
+            HttpResponseMessage seqResp1 = await seqUserClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{seqOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
             seqResp1.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentWebhookResultDto? seqRes1 = await seqResp1.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            seqRes1!.Duplicate.Should().BeFalse();
-            seqRes1.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
+            PayOrderResponse? seqRes1 = await seqResp1.Content.ReadFromJsonAsync<PayOrderResponse>(OrdersWebAppFactory.JsonOptions);
+            seqRes1!.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
+            seqRes1.OrderStatus.Should().Be(OrderStatus.Paid);
 
-            using HttpRequestMessage seqReq2 = OrdersWebAppFactory.CreateSignedWebhookRequest(seqPayload);
-            HttpResponseMessage seqResp2 = await anonymousClient.SendAsync(seqReq2);
-            seqResp2.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentWebhookResultDto? seqRes2 = await seqResp2.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            seqRes2!.Duplicate.Should().BeTrue();
-            seqRes2.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
-            seqRes2.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
+            HttpResponseMessage seqResp2 = await seqUserClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{seqOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            seqResp2.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await OrdersWebAppFactory.ReadProblemCodeAsync(seqResp2)).Should().Be("Order.NotPayable");
 
             // --- Part 2: Concurrent Duplicate ---
             Guid concUserId = Guid.NewGuid();
@@ -256,58 +198,51 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[2], seats[3]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            PaymentSessionDto concSession = (await (await concUserClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(concOrder.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            string concEventId = $"evt_dup_conc_{Guid.CreateVersion7():N}";
-            PaymentWebhookRequest concPayload = new(
-                "MockPay",
-                concEventId,
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                concSession.PaymentId,
-                concOrder.OrderId,
-                concOrder.TotalAmount,
-                concOrder.Currency,
-                FailureReason: null);
-
             const int concurrency = 6;
             using Barrier startBarrier = new(concurrency);
-            Task<HttpResponseMessage>[] webhookTasks = Enumerable.Range(0, concurrency)
+            Task<HttpResponseMessage>[] payTasks = Enumerable.Range(0, concurrency)
                 .Select(_ => Task.Run(async () =>
                 {
-                    using HttpRequestMessage req = OrdersWebAppFactory.CreateSignedWebhookRequest(concPayload);
+                    using HttpClient client = _factory.CreateAuthorizedClient(concUserId);
                     startBarrier.SignalAndWait(TimeSpan.FromSeconds(10));
-                    return await anonymousClient.SendAsync(req);
+                    return await client.PostAsJsonAsync(
+                        $"/api/v1/payments/mock/orders/{concOrder.OrderId}/pay",
+                        new PayOrderRequest(PaymentStatus.Succeeded));
                 }))
                 .ToArray();
 
-            HttpResponseMessage[] concResponses = await Task.WhenAll(webhookTasks);
-            concResponses.Should().AllSatisfy(r => r.StatusCode.Should().Be(HttpStatusCode.OK));
+            HttpResponseMessage[] concResponses = await Task.WhenAll(payTasks);
 
-            List<PaymentWebhookResultDto> concResults = [];
+            List<PayOrderResponse> okResults = [];
             foreach (HttpResponseMessage resp in concResponses)
             {
-                PaymentWebhookResultDto? dto = await resp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-                dto.Should().NotBeNull();
-                dto!.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
-                dto.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
-                concResults.Add(dto);
+                if (resp.StatusCode == HttpStatusCode.OK)
+                {
+                    PayOrderResponse? dto = await resp.Content.ReadFromJsonAsync<PayOrderResponse>(OrdersWebAppFactory.JsonOptions);
+                    dto.Should().NotBeNull();
+                    dto!.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
+                    dto.OrderStatus.Should().Be(OrderStatus.Paid);
+                    okResults.Add(dto);
+                }
+                else
+                {
+                    resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+                    (await OrdersWebAppFactory.ReadProblemCodeAsync(resp)).Should().Be("Order.NotPayable");
+                }
             }
 
-            concResults.Should().Contain(r => !r.Duplicate);
+            okResults.Should().NotBeEmpty();
+            okResults.Select(r => r.PaymentId).Distinct().Should().ContainSingle();
 
-            // Verify zero duplicate rows across webhook_events, payment_transactions, payment_status_history, and tickets
             await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
             BookingDbContext bookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
             PaymentsDbContext paymentsDb = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
 
-            foreach ((Guid orderId, string eventId) in new[] { (seqOrder.OrderId, seqEventId), (concOrder.OrderId, concEventId) })
+            foreach (Guid orderId in new[] { seqOrder.OrderId, concOrder.OrderId })
             {
                 (await paymentsDb.PaymentTransactions.CountAsync(p => p.OrderId == orderId && p.Status == PaymentStatus.Succeeded)).Should().Be(1);
-                (await paymentsDb.WebhookEvents.CountAsync(w => w.ProviderEventId == eventId)).Should().Be(1);
                 (await bookingDb.Tickets.CountAsync(t => t.OrderId == orderId)).Should().Be(2);
+                (await bookingDb.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId)).Status.Should().Be(OrderStatus.Paid);
             }
         }
         finally
@@ -318,134 +253,29 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
     }
 
     [Fact]
-    public async Task Webhook_MissingOrTamperedHmacSignature_ShouldReturn401InvalidSignatureAndMutateZeroRows()
-    {
-        try
-        {
-            IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(1);
-            Guid userId = Guid.NewGuid();
-            using HttpClient userClient = _factory.CreateAuthorizedClient(userId);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
-
-            OrderDetailsDto order = (await (await userClient.PostAsJsonAsync(
-                "/api/v1/orders",
-                new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0]])))
-                .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            PaymentSessionDto session = (await (await userClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(order.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            PaymentWebhookRequest payload = new(
-                "MockPay",
-                $"evt_bad_sig_{Guid.CreateVersion7():N}",
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                session.PaymentId,
-                order.OrderId,
-                order.TotalAmount,
-                order.Currency,
-                FailureReason: null);
-
-            // 1. Missing X-Webhook-Signature header
-            using (HttpRequestMessage missingSigReq = OrdersWebAppFactory.CreateSignedWebhookRequest(payload, includeSignatureHeader: false))
-            {
-                HttpResponseMessage resp = await anonymousClient.SendAsync(missingSigReq);
-                resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-                (await OrdersWebAppFactory.ReadProblemCodeAsync(resp)).Should().Be("Payment.InvalidSignature");
-            }
-
-            // 2. Wrong signature hex
-            using (HttpRequestMessage wrongSigReq = OrdersWebAppFactory.CreateSignedWebhookRequest(
-                payload,
-                signatureOverride: "sha256=" + new string('0', 64)))
-            {
-                HttpResponseMessage resp = await anonymousClient.SendAsync(wrongSigReq);
-                resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-                (await OrdersWebAppFactory.ReadProblemCodeAsync(resp)).Should().Be("Payment.InvalidSignature");
-            }
-
-            // 3. Valid signature computed for original payload, then payload tampered by 1 byte
-            byte[] originalBytes = JsonSerializer.SerializeToUtf8Bytes(payload, OrdersWebAppFactory.JsonOptions);
-            string validSignatureForOriginal = HmacWebhookSignatureVerifier.ComputeSignatureHeader(
-                OrdersWebAppFactory.TestWebhookSecret,
-                originalBytes);
-            byte[] tamperedBytes = [.. originalBytes, (byte)' '];
-
-            using (HttpRequestMessage tamperedBodyReq = OrdersWebAppFactory.CreateRawWebhookRequest(
-                tamperedBytes,
-                signatureOverride: validSignatureForOriginal))
-            {
-                HttpResponseMessage resp = await anonymousClient.SendAsync(tamperedBodyReq);
-                resp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-                (await OrdersWebAppFactory.ReadProblemCodeAsync(resp)).Should().Be("Payment.InvalidSignature");
-            }
-
-            // Verify 0 DB changes
-            await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
-            BookingDbContext bookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
-            PaymentsDbContext paymentsDb = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
-
-            (await bookingDb.Orders.AsNoTracking().SingleAsync(o => o.Id == order.OrderId)).Status.Should().Be(OrderStatus.Pending);
-            (await bookingDb.EventSeats.AsNoTracking().SingleAsync(es => es.Id == seats[0])).Status.Should().Be(EventSeatStatus.Held);
-            (await bookingDb.Tickets.CountAsync(t => t.OrderId == order.OrderId)).Should().Be(0);
-            (await paymentsDb.WebhookEvents.CountAsync(w => w.OrderId == order.OrderId)).Should().Be(0);
-            (await paymentsDb.PaymentTransactions.AsNoTracking().SingleAsync(p => p.Id == session.PaymentId)).Status.Should().Be(PaymentStatus.Pending);
-        }
-        finally
-        {
-            await _factory.ResetPaymentsDataAsync();
-            await _factory.ResetFlagshipInventoryAsync();
-        }
-    }
-
-    [Fact]
-    public async Task PaymentFailedThenRetryWithin5Minutes_ShouldKeepOrderPendingAndRecordAll4StatusTransitions()
+    public async Task PaymentFailedThenRetryWithin5Minutes_ShouldKeepOrderPendingThenConfirmOnRetry()
     {
         try
         {
             IReadOnlyList<Guid> seats = await _factory.GetAvailableSeatIdsAsync(2);
             Guid userId = Guid.NewGuid();
             using HttpClient userClient = _factory.CreateAuthorizedClient(userId);
-            using HttpClient anonymousClient = _factory.CreateClient(new WebApplicationFactoryClientOptions
-            {
-                BaseAddress = new Uri("https://localhost"),
-                HandleCookies = false
-            });
 
             OrderDetailsDto order = (await (await userClient.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0], seats[1]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            // Attempt 1: checkout + payment.failed
-            PaymentSessionDto attempt1 = (await (await userClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(order.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            string failEventId = $"evt_fail_{Guid.CreateVersion7():N}";
-            using (HttpRequestMessage failReq = OrdersWebAppFactory.CreateSignedWebhookRequest(new PaymentWebhookRequest(
-                "MockPay",
-                failEventId,
-                PaymentWebhookEventTypes.PaymentFailed,
-                attempt1.PaymentId,
-                order.OrderId,
-                order.TotalAmount,
-                order.Currency,
-                FailureReason: "Insufficient funds")))
-            {
-                HttpResponseMessage failResp = await anonymousClient.SendAsync(failReq);
-                failResp.StatusCode.Should().Be(HttpStatusCode.OK);
-                PaymentWebhookResultDto? failResult = await failResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-                failResult!.PaymentStatus.Should().Be(PaymentStatus.Failed);
-                failResult.OrderStatus.Should().Be(nameof(OrderStatus.Pending));
-                failResult.Outcome.Should().Be(WebhookOutcome.PaymentFailed);
-            }
+            // Attempt 1: Failed
+            HttpResponseMessage failResp = await userClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{order.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Failed, "Insufficient funds"));
+            failResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            PayOrderResponse? failResult = await failResp.Content.ReadFromJsonAsync<PayOrderResponse>(OrdersWebAppFactory.JsonOptions);
+            failResult.Should().NotBeNull();
+            failResult!.PaymentStatus.Should().Be(PaymentStatus.Failed);
+            failResult.OrderStatus.Should().Be(OrderStatus.Pending);
+            failResult.FailureReason.Should().Be("Insufficient funds");
 
             // Order stays Pending and seats stay Held
             await using (AsyncServiceScope midScope = _factory.Services.CreateAsyncScope())
@@ -457,53 +287,39 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                     .Where(es => es.Id == seats[0] || es.Id == seats[1])
                     .ToListAsync();
                 midSeats.Should().AllSatisfy(s => s.Status.Should().Be(EventSeatStatus.Held));
+                (await bookingDb.Tickets.CountAsync(t => t.OrderId == order.OrderId)).Should().Be(0);
             }
 
-            // Advance 1 minute (still within 5m window), retry checkout -> new Pending PaymentTransaction
+            // Advance 1 minute (still within 5m window), retry -> Succeeded
             _factory.Clock.Advance(TimeSpan.FromMinutes(1));
 
-            HttpResponseMessage retryCheckoutResp = await userClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(order.OrderId));
-            retryCheckoutResp.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentSessionDto? attempt2 = await retryCheckoutResp.Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions);
-            attempt2.Should().NotBeNull();
-            attempt2!.PaymentId.Should().NotBe(attempt1.PaymentId);
-            attempt2.Status.Should().Be(PaymentStatus.Pending);
+            HttpResponseMessage okResp = await userClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{order.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            okResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            PayOrderResponse? okResult = await okResp.Content.ReadFromJsonAsync<PayOrderResponse>(OrdersWebAppFactory.JsonOptions);
+            okResult.Should().NotBeNull();
+            okResult!.PaymentId.Should().NotBe(failResult.PaymentId);
+            okResult.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
+            okResult.OrderStatus.Should().Be(OrderStatus.Paid);
 
-            // Attempt 2 succeeds
-            string succeedEventId = $"evt_retry_ok_{Guid.CreateVersion7():N}";
-            using (HttpRequestMessage okReq = OrdersWebAppFactory.CreateSignedWebhookRequest(new PaymentWebhookRequest(
-                "MockPay",
-                succeedEventId,
-                PaymentWebhookEventTypes.PaymentSucceeded,
-                attempt2.PaymentId,
-                order.OrderId,
-                order.TotalAmount,
-                order.Currency,
-                FailureReason: null)))
-            {
-                HttpResponseMessage okResp = await anonymousClient.SendAsync(okReq);
-                okResp.StatusCode.Should().Be(HttpStatusCode.OK);
-                PaymentWebhookResultDto? okResult = await okResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-                okResult!.PaymentStatus.Should().Be(PaymentStatus.Succeeded);
-                okResult.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
-                okResult.Outcome.Should().Be(WebhookOutcome.OrderConfirmed);
-            }
-
-            // Verify persisted transactions: Attempt 1 Failed, Attempt 2 Succeeded
+            // Verify persisted transactions & tickets
             await using AsyncServiceScope scope = _factory.Services.CreateAsyncScope();
+            BookingDbContext finalBookingDb = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
             PaymentsDbContext paymentsDb = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+
+            (await finalBookingDb.Tickets.CountAsync(t => t.OrderId == order.OrderId)).Should().Be(2);
+
             List<PaymentTransaction> transactions = await paymentsDb.PaymentTransactions
                 .AsNoTracking()
                 .Where(t => t.OrderId == order.OrderId)
                 .OrderBy(t => t.CreatedAt)
                 .ToListAsync();
             transactions.Should().HaveCount(2);
-            transactions[0].Id.Should().Be(attempt1.PaymentId);
+            transactions[0].Id.Should().Be(failResult.PaymentId);
             transactions[0].Status.Should().Be(PaymentStatus.Failed);
             transactions[0].FailureReason.Should().Be("Insufficient funds");
-            transactions[1].Id.Should().Be(attempt2.PaymentId);
+            transactions[1].Id.Should().Be(okResult.PaymentId);
             transactions[1].Status.Should().Be(PaymentStatus.Succeeded);
         }
         finally
@@ -514,7 +330,7 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
     }
 
     [Fact]
-    public async Task AuthorizationAndSimulateEndpoint_ShouldEnforceOwnershipAndSimulationToggle()
+    public async Task AuthorizationSimulationToggleAndNonDevGuard_ShouldEnforceSecurityBoundaries()
     {
         try
         {
@@ -524,63 +340,37 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
             using HttpClient ownerClient = _factory.CreateAuthorizedClient(ownerId);
             using HttpClient otherClient = _factory.CreateAuthorizedClient(otherUserId);
 
-            // Order 1: checkout + simulate Succeeded (verifies simulate works when EnableMockSimulation = true)
+            // Order 1: Paid order -> verify cross-user ticket GET returns 403 Ticket.Forbidden
             OrderDetailsDto paidOrder = (await (await ownerClient.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[0]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            PaymentSessionDto paidSession = (await (await ownerClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(paidOrder.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            HttpResponseMessage simulateResp = await ownerClient.PostAsJsonAsync(
-                $"/api/v1/payments/{paidSession.PaymentId}/simulate",
-                new SimulatePaymentRequest(SimulatedPaymentOutcome.Succeeded, FailureReason: null, ProviderEventId: null));
-            simulateResp.StatusCode.Should().Be(HttpStatusCode.OK);
-            PaymentWebhookResultDto? simResult = await simulateResp.Content.ReadFromJsonAsync<PaymentWebhookResultDto>(OrdersWebAppFactory.JsonOptions);
-            simResult!.OrderStatus.Should().Be(nameof(OrderStatus.Paid));
-            simResult.Outcome.Should().Be(WebhookOutcome.OrderConfirmed);
+            HttpResponseMessage payResp = await ownerClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{paidOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            payResp.StatusCode.Should().Be(HttpStatusCode.OK);
 
             SliceResult<TicketSummaryResponse>? ownerTickets = await ownerClient.GetFromJsonAsync<SliceResult<TicketSummaryResponse>>(
                 $"/api/v1/tickets?orderId={paidOrder.OrderId}",
                 OrdersWebAppFactory.JsonOptions);
             Guid ownerTicketId = ownerTickets!.Items.Single().TicketId;
 
-            // Order 2: Pending order + checkout for cross-user authorization & disabled-simulation checks
+            HttpResponseMessage forbiddenTicket = await otherClient.GetAsync($"/api/v1/tickets/{ownerTicketId}");
+            forbiddenTicket.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenTicket)).Should().Be("Ticket.Forbidden");
+
+            // Order 2: Pending order -> cross-user pay returns 403 Order.Forbidden
             OrderDetailsDto pendingOrder = (await (await ownerClient.PostAsJsonAsync(
                 "/api/v1/orders",
                 new CreateOrderRequest(EventsDataSeeder.FlagshipEventId, [seats[1]])))
                 .Content.ReadFromJsonAsync<OrderDetailsDto>(OrdersWebAppFactory.JsonOptions))!;
 
-            PaymentSessionDto pendingSession = (await (await ownerClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(pendingOrder.OrderId)))
-                .Content.ReadFromJsonAsync<PaymentSessionDto>(OrdersWebAppFactory.JsonOptions))!;
-
-            // Another user calling GET /tickets/{id}, POST /payments/checkout, POST /payments/{id}/simulate, POST /payments/orders/{id}/refund -> 403
-            HttpResponseMessage forbiddenTicket = await otherClient.GetAsync($"/api/v1/tickets/{ownerTicketId}");
-            forbiddenTicket.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenTicket)).Should().Be("Ticket.Forbidden");
-
-            HttpResponseMessage forbiddenCheckout = await otherClient.PostAsJsonAsync(
-                "/api/v1/payments/checkout",
-                new PaymentCheckoutRequest(pendingOrder.OrderId));
-            forbiddenCheckout.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenCheckout)).Should().Be("Order.Forbidden");
-
-            HttpResponseMessage forbiddenSimulate = await otherClient.PostAsJsonAsync(
-                $"/api/v1/payments/{pendingSession.PaymentId}/simulate",
-                new SimulatePaymentRequest(SimulatedPaymentOutcome.Succeeded, FailureReason: null, ProviderEventId: null));
-            forbiddenSimulate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenSimulate)).Should().Be("Payment.Forbidden");
-
-            HttpResponseMessage forbiddenRefund = await otherClient.PostAsJsonAsync(
-                $"/api/v1/payments/orders/{paidOrder.OrderId}/refund",
-                new RefundOrderRequest("Unauthorized refund attempt"));
-            forbiddenRefund.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenRefund)).Should().Be("Order.Forbidden");
+            HttpResponseMessage forbiddenPay = await otherClient.PostAsJsonAsync(
+                $"/api/v1/payments/mock/orders/{pendingOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
+            forbiddenPay.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await OrdersWebAppFactory.ReadProblemCodeAsync(forbiddenPay)).Should().Be("Order.Forbidden");
 
             // Payments:EnableMockSimulation = false -> 403 Payment.SimulationDisabled
             await using WebApplicationFactory<Program> disabledSimFactory = _factory.WithWebHostBuilder(
@@ -591,13 +381,24 @@ public sealed class PaymentsEndpointsTests(BookingOrdersFixture fixture)
                 HandleCookies = false
             });
             disabledSimOwnerClient.DefaultRequestHeaders.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.CreateBearerToken(ownerId));
+                new AuthenticationHeaderValue("Bearer", _factory.CreateBearerToken(ownerId));
 
             HttpResponseMessage disabledSimResp = await disabledSimOwnerClient.PostAsJsonAsync(
-                $"/api/v1/payments/{pendingSession.PaymentId}/simulate",
-                new SimulatePaymentRequest(SimulatedPaymentOutcome.Succeeded, FailureReason: null, ProviderEventId: null));
+                $"/api/v1/payments/mock/orders/{pendingOrder.OrderId}/pay",
+                new PayOrderRequest(PaymentStatus.Succeeded));
             disabledSimResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await OrdersWebAppFactory.ReadProblemCodeAsync(disabledSimResp)).Should().Be("Payment.SimulationDisabled");
+
+            // Production + Payments:EnableMockSimulation = true -> fail fast on startup
+            await using WebApplicationFactory<Program> prodSimFactory = _factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(Environments.Production);
+                builder.UseSetting("Payments:EnableMockSimulation", "true");
+            });
+
+            Action startProdWithSimulation = () => _ = prodSimFactory.Services;
+            startProdWithSimulation.Should().Throw<InvalidOperationException>()
+                .WithMessage("*EnableMockSimulation*");
         }
         finally
         {
