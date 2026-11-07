@@ -457,6 +457,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["OrderStatus"];
+                    pageNumber?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SliceResultOfOrderSummaryResponse"];
+                        "application/json": components["schemas"]["SliceResultOfOrderSummaryResponse"];
+                        "text/json": components["schemas"]["SliceResultOfOrderSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateOrderRequest"];
+                    "text/json": components["schemas"]["CreateOrderRequest"];
+                    "application/*+json": components["schemas"]["CreateOrderRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OrderDetailsDto"];
+                        "application/json": components["schemas"]["OrderDetailsDto"];
+                        "text/json": components["schemas"]["OrderDetailsDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OrderDetailsResponse"];
+                        "application/json": components["schemas"]["OrderDetailsResponse"];
+                        "text/json": components["schemas"]["OrderDetailsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/mock/orders/{orderId}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orderId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["PayOrderRequest"];
+                    "text/json": null | components["schemas"]["PayOrderRequest"];
+                    "application/*+json": null | components["schemas"]["PayOrderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PayOrderResponse"];
+                        "application/json": components["schemas"]["PayOrderResponse"];
+                        "text/json": components["schemas"]["PayOrderResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    orderId?: string;
+                    status?: components["schemas"]["TicketStatus"];
+                    pageNumber?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SliceResultOfTicketSummaryResponse"];
+                        "application/json": components["schemas"]["SliceResultOfTicketSummaryResponse"];
+                        "text/json": components["schemas"]["SliceResultOfTicketSummaryResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TicketDetailsResponse"];
+                        "application/json": components["schemas"]["TicketDetailsResponse"];
+                        "text/json": components["schemas"]["TicketDetailsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -473,6 +725,20 @@ export interface components {
             email: string;
             fullName: string;
             role: string;
+        };
+        CreateOrderRequest: {
+            /** Format: uuid */
+            eventId: string;
+            eventSeatIds: string[];
+        };
+        EventBriefDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            eventDate: string;
+            venueName: string;
+            venueAddress: string;
         };
         /** @enum {string} */
         EventCategory: "Concert" | "Sports" | "Symphony" | "Esports" | "Festival";
@@ -525,6 +791,82 @@ export interface components {
             email: string;
             password: string;
         };
+        OrderDetailsDto: {
+            /** Format: uuid */
+            orderId: string;
+            /** Format: uuid */
+            eventId: string;
+            status: components["schemas"]["OrderStatus"];
+            /** Format: double */
+            totalAmount: number;
+            currency: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            serverTime: string;
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["OrderItemDto"][];
+        };
+        OrderDetailsResponse: {
+            /** Format: uuid */
+            orderId: string;
+            /** Format: uuid */
+            eventId: string;
+            status: components["schemas"]["OrderStatus"];
+            /** Format: double */
+            totalAmount: number;
+            currency: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            serverTime: string;
+            /** Format: date-time */
+            createdAt: string;
+            items: components["schemas"]["OrderItemDto"][];
+            event: null | components["schemas"]["EventBriefDto"];
+        };
+        OrderItemDto: {
+            /** Format: uuid */
+            eventSeatId: string;
+            sectionName: string;
+            seatLabel: string;
+            tierName: string;
+            /** Format: double */
+            unitPrice: number;
+        };
+        /** @enum {string} */
+        OrderStatus: "Pending" | "Paid" | "Cancelled" | "Expired" | "RefundRequired" | "Refunded";
+        OrderSummaryResponse: {
+            /** Format: uuid */
+            orderId: string;
+            /** Format: uuid */
+            eventId: string;
+            status: components["schemas"]["OrderStatus"];
+            /** Format: double */
+            totalAmount: number;
+            currency: string;
+            /** Format: int32 */
+            seatCount: number;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            event: null | components["schemas"]["EventBriefDto"];
+        };
+        /** @enum {string} */
+        PaymentStatus: "Succeeded" | "Failed";
+        PayOrderRequest: {
+            outcome?: components["schemas"]["PaymentStatus"];
+            failureReason?: null | string;
+        };
+        PayOrderResponse: {
+            /** Format: uuid */
+            paymentId: string;
+            paymentStatus: components["schemas"]["PaymentStatus"];
+            orderStatus: components["schemas"]["OrderStatus"];
+            failureReason: null | string;
+        };
         RegisterRequest: {
             email: string;
             password: string;
@@ -563,6 +905,61 @@ export interface components {
             pageSize: number;
             hasNextPage: boolean;
             hasPreviousPage?: boolean;
+        };
+        SliceResultOfOrderSummaryResponse: {
+            items: components["schemas"]["OrderSummaryResponse"][];
+            /** Format: int32 */
+            pageNumber: number;
+            /** Format: int32 */
+            pageSize: number;
+            hasNextPage: boolean;
+            hasPreviousPage?: boolean;
+        };
+        SliceResultOfTicketSummaryResponse: {
+            items: components["schemas"]["TicketSummaryResponse"][];
+            /** Format: int32 */
+            pageNumber: number;
+            /** Format: int32 */
+            pageSize: number;
+            hasNextPage: boolean;
+            hasPreviousPage?: boolean;
+        };
+        TicketDetailsResponse: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            eventId: string;
+            ticketCode: string;
+            status: components["schemas"]["TicketStatus"];
+            sectionName: string;
+            rowLabel: string;
+            /** Format: int32 */
+            seatNumber: number;
+            tierName: string;
+            /** Format: double */
+            unitPrice: number;
+            currency: string;
+            qrPayload: string;
+            event: null | components["schemas"]["EventBriefDto"];
+        };
+        /** @enum {string} */
+        TicketStatus: "Issued" | "Used" | "Voided";
+        TicketSummaryResponse: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            eventId: string;
+            ticketCode: string;
+            status: components["schemas"]["TicketStatus"];
+            sectionName: string;
+            rowLabel: string;
+            /** Format: int32 */
+            seatNumber: number;
+            tierName: string;
+            /** Format: double */
+            unitPrice: number;
+            currency: string;
+            event: null | components["schemas"]["EventBriefDto"];
         };
         TicketTierDetailsDto: {
             /** Format: uuid */

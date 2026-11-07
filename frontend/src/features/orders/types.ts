@@ -1,3 +1,21 @@
+import type { components } from "@/shared/api/schema";
+import type { PaginationParams } from "@/shared/api/types";
+import type { EventBrief } from "@/shared/types";
+
+export type OrderStatus = components["schemas"]["OrderStatus"];
+export type OrderItemDto = components["schemas"]["OrderItemDto"];
+export type OrderDetailsDto = components["schemas"]["OrderDetailsDto"];
+export type OrderDetailsResponse = components["schemas"]["OrderDetailsResponse"];
+export type OrderSummaryDto = components["schemas"]["OrderSummaryResponse"];
+export type CreateOrderRequest = components["schemas"]["CreateOrderRequest"];
+
+export const CUSTOMER_ORDER_FILTERS = [
+  "Pending",
+  "Paid",
+  "Cancelled",
+  "Expired",
+] as const satisfies readonly OrderStatus[];
+
 export const ORDER_STATUSES = [
   "Pending",
   "Paid",
@@ -5,59 +23,14 @@ export const ORDER_STATUSES = [
   "Expired",
   "RefundRequired",
   "Refunded",
-] as const;
-
-export type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-export interface OrderItemDto {
-  eventSeatId: string;
-  sectionName: string;
-  seatLabel: string;
-  tierName: string;
-  unitPrice: number;
-}
-
-export interface OrderDetailsDto {
-  orderId: string;
-  eventId: string;
-  eventTitle?: string | null;
-  eventDate?: string | null;
-  venueName?: string | null;
-  status: OrderStatus;
-  totalAmount: number;
-  currency: string;
-  expiresAt: string;
-  serverTime: string;
-  createdAt: string;
-  items: OrderItemDto[];
-}
+] as const satisfies readonly OrderStatus[];
 
 /** Order details plus `serverTime - clientNow` captured when the response arrived. */
-export interface OrderDetails extends OrderDetailsDto {
+export type OrderDetails = Omit<OrderDetailsResponse, "event"> & {
+  event?: EventBrief | null;
   clockOffsetMs: number;
-}
+};
 
-export interface OrderSummaryDto {
-  orderId: string;
-  eventId: string;
-  eventTitle?: string | null;
-  eventDate?: string | null;
-  venueName?: string | null;
-  status: OrderStatus;
-  totalAmount: number;
-  currency: string;
-  seatCount: number;
-  expiresAt: string;
-  createdAt: string;
-}
-
-export interface CreateOrderRequest {
-  eventId: string;
-  eventSeatIds: string[];
-}
-
-export interface OrdersQueryParams {
+export interface OrdersQueryParams extends PaginationParams {
   status?: OrderStatus;
-  pageNumber?: number;
-  pageSize?: number;
 }

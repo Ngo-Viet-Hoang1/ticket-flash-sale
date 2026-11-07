@@ -1,4 +1,5 @@
 export * from '../api/types';
+import type { components } from "../api/schema";
 
 export type UserRole = "USER" | "ORGANIZER" | "ADMIN";
 
@@ -14,3 +15,5 @@ export interface AuthResponse {
   expiresIn: number;
   user: UserProfile;
 }
+
+export type EventBrief = components["schemas"]["EventBriefDto"];
