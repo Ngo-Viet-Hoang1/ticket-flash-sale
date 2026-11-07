@@ -11,7 +11,10 @@ internal sealed class EventsDataSeeder(
     ILogger<EventsDataSeeder> logger)
 {
     public static readonly Guid FlagshipVenueId = Guid.Parse("33333333-3333-3333-3333-333333333301");
+    public static readonly Guid StarlightTheaterVenueId = Guid.Parse("33333333-3333-3333-3333-333333333302");
     public static readonly Guid FlagshipEventId = Guid.Parse("44444444-4444-4444-4444-444444444401");
+    public static readonly Guid IndieConcertEventId = Guid.Parse("44444444-4444-4444-4444-444444444402");
+    public static readonly Guid ChamberSymphonyEventId = Guid.Parse("44444444-4444-4444-4444-444444444403");
     public static readonly Guid DefaultOrganizerId = Guid.Parse("22222222-2222-2222-2222-222222222201");
 
     public async Task SeedAsync(CancellationToken ct = default)
@@ -22,7 +25,7 @@ internal sealed class EventsDataSeeder(
             return;
         }
 
-        logger.LogInformation("Starting EventsDataSeeder for Chaotic Star Sea National Stadium and 50 Events...");
+        logger.LogInformation("Starting EventsDataSeeder for 2 Venues and 50 Events...");
 
         bool originalAutoDetect = db.ChangeTracker.AutoDetectChangesEnabled;
         db.ChangeTracker.AutoDetectChangesEnabled = false;
@@ -31,27 +34,29 @@ internal sealed class EventsDataSeeder(
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
 
-            Venue venue = new(FlagshipVenueId, "Chaotic Star Sea National Stadium", "1 Celestial Boulevard, Star Sea Arena Complex", "Star Sea Metropolis", 10_000);
-            db.Venues.Add(venue);
+            Venue stadium = new(FlagshipVenueId, "Chaotic Star Sea National Stadium", "1 Celestial Boulevard, Star Sea Arena Complex", "Star Sea Metropolis", 10_000);
+            Venue theater = new(StarlightTheaterVenueId, "Starlight Grand Theater", "88 Harmony Avenue, Civic Arts District", "Star Sea Metropolis", 200);
+            await db.Venues.AddRangeAsync([stadium, theater], ct);
 
-            List<Section> sections = CreateSections(venue.Id);
-            await db.Sections.AddRangeAsync(sections, ct);
+            List<Section> stadiumSections = CreateSections(stadium.Id);
+            List<Section> theaterSections = CreateTheaterSections(theater.Id);
+            List<Section> allSections = [.. stadiumSections, .. theaterSections];
+            await db.Sections.AddRangeAsync(allSections, ct);
             await db.SaveChangesAsync(ct);
 
-            List<Seat> physicalSeats = CreatePhysicalSeats(sections);
+            List<Seat> physicalSeats = CreatePhysicalSeats(allSections);
             await db.Seats.AddRangeAsync(physicalSeats, ct);
             await db.SaveChangesAsync(ct);
 
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Seeded 1 Venue, {SectionCount} Blocks, and {SeatCount} physical seats.", sections.Count, physicalSeats.Count);
+                logger.LogInformation("Seeded 2 Venues, {SectionCount} Sections, and {SeatCount} physical seats.", allSections.Count, physicalSeats.Count);
             }
 
-            List<Event> events = CreateEventsCatalog(venue.Id, now);
+            List<Event> events = CreateEventsCatalog(stadium.Id, theater.Id, now);
             await db.Events.AddRangeAsync(events, ct);
 
-            Event flagshipEvent = events.First(e => e.Id == FlagshipEventId);
-            List<TicketTier> ticketTiers = CreateTicketTiers(events, flagshipEvent.Id);
+            List<TicketTier> ticketTiers = CreateTicketTiers(events, FlagshipEventId);
             await db.TicketTiers.AddRangeAsync(ticketTiers, ct);
             await db.SaveChangesAsync(ct);
 
@@ -66,33 +71,80 @@ internal sealed class EventsDataSeeder(
         }
     }
 
-    public async Task<EventSeedBlueprintDto?> GetFlagshipSeedBlueprintAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<EventSeedBlueprintDto>> GetSeedBlueprintsAsync(CancellationToken ct = default)
     {
-        Event? flagship = await db.Events
+        List<Event> nonDraftEvents = await db.Events
             .AsNoTracking()
             .Include(e => e.TicketTiers)
-            .FirstOrDefaultAsync(e => e.Id == FlagshipEventId, ct);
+            .Where(e => e.Status != EventStatus.Draft)
+            .OrderBy(e => e.EventDate)
+            .ToListAsync(ct);
 
-        if (flagship is null)
+        HashSet<Guid> onSaleEventIds = [FlagshipEventId, IndieConcertEventId, ChamberSymphonyEventId];
+        Guid[] onSaleVenueIds = [.. nonDraftEvents
+            .Where(e => onSaleEventIds.Contains(e.Id))
+            .Select(e => e.VenueId)
+            .Distinct()];
+
+        Dictionary<Guid, List<Section>> sectionsByVenue = [];
+        Dictionary<Guid, List<Seat>> seatsByVenue = [];
+
+        if (onSaleVenueIds.Length > 0)
         {
-            return null;
+            List<Section> sections = await db.Sections
+                .AsNoTracking()
+                .Where(s => onSaleVenueIds.Contains(s.VenueId))
+                .OrderBy(s => s.DisplayOrder)
+                .ToListAsync(ct);
+
+            List<Seat> physicalSeats = await db.Seats
+                .AsNoTracking()
+                .Where(s => onSaleVenueIds.Contains(s.Section.VenueId))
+                .OrderBy(s => s.SectionId)
+                .ThenBy(s => s.RowLabel)
+                .ThenBy(s => s.SeatNumber)
+                .ToListAsync(ct);
+
+            Dictionary<Guid, Guid> sectionVenueMap = sections.ToDictionary(s => s.Id, s => s.VenueId);
+            sectionsByVenue = sections.GroupBy(s => s.VenueId).ToDictionary(g => g.Key, g => g.ToList());
+            seatsByVenue = physicalSeats
+                .GroupBy(s => sectionVenueMap[s.SectionId])
+                .ToDictionary(g => g.Key, g => g.ToList());
         }
 
-        List<Section> sections = await db.Sections
-            .AsNoTracking()
-            .Where(s => s.VenueId == flagship.VenueId)
-            .OrderBy(s => s.DisplayOrder)
-            .ToListAsync(ct);
+        List<EventSeedBlueprintDto> blueprints = new(nonDraftEvents.Count);
+        foreach (Event evt in nonDraftEvents)
+        {
+            if (evt.Id == FlagshipEventId)
+            {
+                blueprints.Add(BuildFlagshipSeedBlueprint(
+                    evt,
+                    sectionsByVenue.GetValueOrDefault(evt.VenueId, []),
+                    seatsByVenue.GetValueOrDefault(evt.VenueId, []),
+                    evt.TicketTiers));
+            }
+            else if (evt.Id == IndieConcertEventId || evt.Id == ChamberSymphonyEventId)
+            {
+                blueprints.Add(BuildTheaterSeedBlueprint(
+                    evt,
+                    sectionsByVenue.GetValueOrDefault(evt.VenueId, []),
+                    seatsByVenue.GetValueOrDefault(evt.VenueId, []),
+                    evt.TicketTiers));
+            }
+            else
+            {
+                blueprints.Add(new EventSeedBlueprintDto(
+                    evt.Id,
+                    evt.Status,
+                    evt.TicketTiers.FirstOrDefault()?.Currency ?? "USD",
+                    evt.SaleStartAt,
+                    evt.SaleEndAt,
+                    evt.EventDate,
+                    []));
+            }
+        }
 
-        List<Seat> physicalSeats = await db.Seats
-            .AsNoTracking()
-            .Where(s => s.Section.VenueId == flagship.VenueId)
-            .OrderBy(s => s.SectionId)
-            .ThenBy(s => s.RowLabel)
-            .ThenBy(s => s.SeatNumber)
-            .ToListAsync(ct);
-
-        return BuildFlagshipSeedBlueprint(flagship, sections, physicalSeats, flagship.TicketTiers);
+        return blueprints;
     }
 
     public async Task ReSeedAsync(CancellationToken ct = default)
@@ -165,6 +217,12 @@ internal sealed class EventsDataSeeder(
         return sections;
     }
 
+    internal static List<Section> CreateTheaterSections(Guid venueId) =>
+    [
+        new Section(venueId, "Orchestra Front", 1, 100, "Front orchestra seating closest to the acoustic stage"),
+        new Section(venueId, "Balcony Tier", 2, 100, "Elevated grand balcony seating with full stage view")
+    ];
+
     internal static List<Seat> CreatePhysicalSeats(List<Section> sections)
     {
         List<Seat> seats = new(10_000);
@@ -190,7 +248,7 @@ internal sealed class EventsDataSeeder(
         return seats;
     }
 
-    internal static List<Event> CreateEventsCatalog(Guid venueId, DateTimeOffset now)
+    internal static List<Event> CreateEventsCatalog(Guid stadiumVenueId, Guid theaterVenueId, DateTimeOffset now)
     {
         DateTimeOffset todayMidnight = new(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
         List<Event> events = new(50);
@@ -199,7 +257,7 @@ internal sealed class EventsDataSeeder(
             FlagshipEventId,
             "Chaotic Star Sea Live: Supernova World Tour 2026",
             "The monumental flagship concert of Chaotic Star Sea at the National Stadium. Over 10,000 spectators, holographic stage effects, and state-of-the-art acoustics.",
-            venueId,
+            stadiumVenueId,
             DefaultOrganizerId,
             eventDate: todayMidnight.AddDays(90).AddHours(20),
             saleStartAt: todayMidnight.AddDays(-2).AddHours(10),
@@ -209,6 +267,36 @@ internal sealed class EventsDataSeeder(
         flagship.Publish();
         flagship.OpenSale();
         events.Add(flagship);
+
+        Event indieConcert = new(
+            IndieConcertEventId,
+            "Midnight Acoustic Sessions: Indie Showcase 2026",
+            "An intimate live acoustic showcase at Starlight Grand Theater with 200 reserved seats.",
+            theaterVenueId,
+            DefaultOrganizerId,
+            eventDate: todayMidnight.AddDays(45).AddHours(19).AddMinutes(30),
+            saleStartAt: todayMidnight.AddDays(-1).AddHours(10),
+            saleEndAt: todayMidnight.AddDays(30).AddHours(23).AddMinutes(59),
+            category: EventCategory.Concert,
+            bannerUrl: "/images/events/concert.jpg");
+        indieConcert.Publish();
+        indieConcert.OpenSale();
+        events.Add(indieConcert);
+
+        Event chamberSymphony = new(
+            ChamberSymphonyEventId,
+            "Celestial Strings: Chamber Symphony Live",
+            "Candlelit chamber orchestra night performing neoclassical arrangements at Starlight Grand Theater.",
+            theaterVenueId,
+            DefaultOrganizerId,
+            eventDate: todayMidnight.AddDays(35).AddHours(20),
+            saleStartAt: todayMidnight.AddDays(-1).AddHours(10),
+            saleEndAt: todayMidnight.AddDays(25).AddHours(23).AddMinutes(59),
+            category: EventCategory.Symphony,
+            bannerUrl: "/images/events/symphony.jpg");
+        chamberSymphony.Publish();
+        chamberSymphony.OpenSale();
+        events.Add(chamberSymphony);
 
         (string Title, string Desc, int DaysUntilSale, int SaleHour, int DaysUntilEvent, int EventHour, int EventMinute, EventCategory Category, string Img)[] upcomingDefs =
         [
@@ -234,7 +322,7 @@ internal sealed class EventsDataSeeder(
             Event evt = new(
                 def.Title,
                 def.Desc,
-                venueId,
+                stadiumVenueId,
                 DefaultOrganizerId,
                 eventDate: todayMidnight.AddDays(def.DaysUntilEvent).AddHours(def.EventHour).AddMinutes(def.EventMinute),
                 saleStartAt: todayMidnight.AddDays(def.DaysUntilSale).AddHours(def.SaleHour),
@@ -267,7 +355,7 @@ internal sealed class EventsDataSeeder(
             Event evt = new(
                 soldOutDefs[i].Title,
                 "Official sold-out stadium event. All 10,000 tickets have been confirmed.",
-                venueId,
+                stadiumVenueId,
                 DefaultOrganizerId,
                 eventDate: todayMidnight.AddDays(15 + i * 5).AddHours(19).AddMinutes(30),
                 saleStartAt: todayMidnight.AddDays(-10 - i * 2).AddHours(10),
@@ -290,7 +378,7 @@ internal sealed class EventsDataSeeder(
             ("Grand Esports Championship", EventCategory.Esports)
         ];
 
-        for (int i = 1; i <= 35; i++)
+        for (int i = 1; i <= 33; i++)
         {
             var g = genreDefs[i % genreDefs.Length];
             int daysAgo = 100 + i * 15;
@@ -298,7 +386,7 @@ internal sealed class EventsDataSeeder(
             Event evt = new(
                 $"Historical Event #{i}: {g.Genre} Season 2024-2025",
                 "Recorded historical event at Chaotic Star Sea Stadium. Concluded with full capacity crowd.",
-                venueId,
+                stadiumVenueId,
                 DefaultOrganizerId,
                 eventDate: todayMidnight.AddDays(-daysAgo).AddHours(19),
                 saleStartAt: todayMidnight.AddDays(-daysAgo - 20).AddHours(10),
@@ -326,7 +414,7 @@ internal sealed class EventsDataSeeder(
             Event evt = new(
                 draftTitles[i],
                 "Unpublished draft event under administrative preparation.",
-                venueId,
+                stadiumVenueId,
                 DefaultOrganizerId,
                 eventDate: now.AddDays(90 + i * 15),
                 saleStartAt: now.AddDays(60 + i * 10),
@@ -351,8 +439,21 @@ internal sealed class EventsDataSeeder(
 
         foreach (Event evt in events.Where(e => e.Id != flagshipEventId))
         {
-            tiers.Add(new TicketTier(evt.Id, "VIP", 120.00m, "USD", "#EAB308"));
-            tiers.Add(new TicketTier(evt.Id, "Standard", 45.00m, "USD", "#3B82F6"));
+            if (evt.Id == IndieConcertEventId)
+            {
+                tiers.Add(new TicketTier(evt.Id, "VIP", 80.00m, "USD", "#EAB308"));
+                tiers.Add(new TicketTier(evt.Id, "Standard", 40.00m, "USD", "#3B82F6"));
+            }
+            else if (evt.Id == ChamberSymphonyEventId)
+            {
+                tiers.Add(new TicketTier(evt.Id, "VIP", 95.00m, "USD", "#EAB308"));
+                tiers.Add(new TicketTier(evt.Id, "Standard", 45.00m, "USD", "#3B82F6"));
+            }
+            else
+            {
+                tiers.Add(new TicketTier(evt.Id, "VIP", 120.00m, "USD", "#EAB308"));
+                tiers.Add(new TicketTier(evt.Id, "Standard", 45.00m, "USD", "#3B82F6"));
+            }
         }
 
         return tiers;
@@ -386,6 +487,45 @@ internal sealed class EventsDataSeeder(
                     || secName is "Stand B - Block B202" or "Stand B - Block B203" or "Stand B - Block B204" or "Stand B - Block B205" => cat2Tier,
                 _ => standardTier
             };
+
+            seatBlueprints.Add(new EventSeatBlueprintDto(
+                seat.Id,
+                seat.SectionId,
+                secName,
+                seat.RowLabel,
+                seat.SeatNumber,
+                assignedTier.Id,
+                assignedTier.Name,
+                assignedTier.Price));
+        }
+
+        return new EventSeedBlueprintDto(
+            evt.Id,
+            evt.Status,
+            eventTiers.First().Currency,
+            evt.SaleStartAt,
+            evt.SaleEndAt,
+            evt.EventDate,
+            seatBlueprints);
+    }
+
+    internal static EventSeedBlueprintDto BuildTheaterSeedBlueprint(
+        Event evt,
+        IReadOnlyList<Section> sections,
+        IReadOnlyList<Seat> physicalSeats,
+        IEnumerable<TicketTier> ticketTiers)
+    {
+        List<TicketTier> eventTiers = [.. ticketTiers.Where(t => t.EventId == evt.Id)];
+        TicketTier vipTier = eventTiers.First(t => t.Name == "VIP");
+        TicketTier standardTier = eventTiers.First(t => t.Name == "Standard");
+
+        Dictionary<Guid, string> sectionNames = sections.ToDictionary(s => s.Id, s => s.Name);
+        List<EventSeatBlueprintDto> seatBlueprints = new(physicalSeats.Count);
+
+        foreach (Seat seat in physicalSeats)
+        {
+            string secName = sectionNames.GetValueOrDefault(seat.SectionId, string.Empty);
+            TicketTier assignedTier = secName == "Orchestra Front" ? vipTier : standardTier;
 
             seatBlueprints.Add(new EventSeatBlueprintDto(
                 seat.Id,

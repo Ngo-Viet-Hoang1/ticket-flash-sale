@@ -27,11 +27,8 @@ public static class DevelopmentSetupExtensions
         await app.Services.SeedIdentityAsync(ct);
         await app.Services.SeedEventsAsync(ct);
 
-        EventSeedBlueprintDto? blueprint = await app.Services.GetFlagshipSeedBlueprintAsync(ct);
-        if (blueprint is not null)
-        {
-            await app.Services.SeedBookingInventoryAsync(ToBookingSeedInput(blueprint), ct);
-        }
+        IReadOnlyList<EventSeedBlueprintDto> blueprints = await app.Services.GetSeedBlueprintsAsync(ct);
+        await app.Services.SeedBookingInventoryAsync([.. blueprints.Select(ToBookingSeedInput)], ct);
 
         app.MapPost("/api/test/events/reset-flagship-inventory", async (IServiceProvider services, CancellationToken token) =>
         {
@@ -45,11 +42,8 @@ public static class DevelopmentSetupExtensions
         app.MapPost("/api/test/events/reseed", async (IServiceProvider services, CancellationToken token) =>
         {
             await services.ReSeedEventsAsync(token);
-            EventSeedBlueprintDto? refreshedBlueprint = await services.GetFlagshipSeedBlueprintAsync(token);
-            if (refreshedBlueprint is not null)
-            {
-                await services.ReSeedBookingInventoryAsync(ToBookingSeedInput(refreshedBlueprint), token);
-            }
+            IReadOnlyList<EventSeedBlueprintDto> refreshedBlueprints = await services.GetSeedBlueprintsAsync(token);
+            await services.ReSeedBookingInventoryAsync([.. refreshedBlueprints.Select(ToBookingSeedInput)], token);
 
             return Results.Ok(new { message = "Events and Booking databases re-seeded successfully." });
         })

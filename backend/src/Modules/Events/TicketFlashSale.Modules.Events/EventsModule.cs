@@ -14,6 +14,8 @@ namespace TicketFlashSale.Modules.Events;
 public static class EventsModule
 {
     public static Guid FlagshipEventId => EventsDataSeeder.FlagshipEventId;
+    public static Guid IndieConcertEventId => EventsDataSeeder.IndieConcertEventId;
+    public static Guid ChamberSymphonyEventId => EventsDataSeeder.ChamberSymphonyEventId;
 
     public static IServiceCollection AddEventsModule(
         this IServiceCollection services,
@@ -66,13 +68,13 @@ public static class EventsModule
         await db.Database.MigrateAsync(ct);
     }
 
-    public static async Task<EventSeedBlueprintDto?> GetFlagshipSeedBlueprintAsync(
+    public static async Task<IReadOnlyList<EventSeedBlueprintDto>> GetSeedBlueprintsAsync(
         this IServiceProvider services,
         CancellationToken ct = default)
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         EventsDataSeeder seeder = scope.ServiceProvider.GetRequiredService<EventsDataSeeder>();
-        return await seeder.GetFlagshipSeedBlueprintAsync(ct);
+        return await seeder.GetSeedBlueprintsAsync(ct);
     }
 
     public static async Task ReSeedEventsAsync(

@@ -82,12 +82,12 @@ public static class BookingModule
 
     public static async Task SeedBookingInventoryAsync(
         this IServiceProvider services,
-        BookingEventSeedInputDto seedInput,
+        IReadOnlyList<BookingEventSeedInputDto> seedInputs,
         CancellationToken ct = default)
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         BookingDataSeeder seeder = scope.ServiceProvider.GetRequiredService<BookingDataSeeder>();
-        await seeder.SeedEventInventoryAsync(seedInput, ct);
+        await seeder.SeedEventsInventoryAsync(seedInputs, ct);
     }
 
     public static async Task ResetBookingInventoryAsync(
@@ -102,11 +102,11 @@ public static class BookingModule
 
     public static async Task ReSeedBookingInventoryAsync(
         this IServiceProvider services,
-        BookingEventSeedInputDto seedInput,
+        IReadOnlyList<BookingEventSeedInputDto> seedInputs,
         CancellationToken ct = default)
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         BookingDataSeeder seeder = scope.ServiceProvider.GetRequiredService<BookingDataSeeder>();
-        await seeder.ReSeedAsync(seedInput, ct);
+        await seeder.ReSeedAsync(seedInputs, ct);
     }
 }

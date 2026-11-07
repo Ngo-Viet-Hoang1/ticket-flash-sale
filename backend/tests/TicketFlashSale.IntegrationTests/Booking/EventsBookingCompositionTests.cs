@@ -39,7 +39,6 @@ public sealed class BookingCompositionWebAppFactory : WebApplicationFactory<Prog
         builder.UseSetting("Booking:TicketSigningKey", "integration-test-ticket-qr-signing-key-at-least-32-bytes!");
         builder.UseSetting("Booking:ExpirationScanner:Enabled", "false");
         builder.UseSetting("Payments:Provider", "MockPay");
-        builder.UseSetting("Payments:WebhookSecret", "integration-test-payments-webhook-secret-at-least-32-bytes!");
         builder.UseSetting("Payments:EnableMockSimulation", "false");
     }
 
@@ -52,9 +51,9 @@ public sealed class BookingCompositionWebAppFactory : WebApplicationFactory<Prog
         await Services.MigratePaymentsSchemaAsync();
         await Services.SeedEventsAsync();
 
-        EventSeedBlueprintDto? blueprint = await Services.GetFlagshipSeedBlueprintAsync();
-        blueprint.Should().NotBeNull();
-        await Services.SeedBookingInventoryAsync(DevelopmentSetupExtensions.ToBookingSeedInput(blueprint!));
+        IReadOnlyList<EventSeedBlueprintDto> blueprints = await Services.GetSeedBlueprintsAsync();
+        blueprints.Should().NotBeEmpty();
+        await Services.SeedBookingInventoryAsync([.. blueprints.Select(DevelopmentSetupExtensions.ToBookingSeedInput)]);
     }
 
     public new async Task DisposeAsync()
@@ -397,5 +396,42 @@ public class EventsBookingCompositionTests(BookingCompositionWebAppFactory facto
             await db.Tickets.Where(t => t.OrderId == order1.Id || t.OrderId == order2.Id).ExecuteDeleteAsync();
             await db.Orders.Where(o => o.Id == order1.Id || o.Id == order2.Id).ExecuteDeleteAsync();
         }
+    }
+
+    [Fact]
+    public async Task SeedAndSmallOnSaleTheaterEvents_ShouldBeIdempotentAndExpose200AvailableSeats()
+    {
+        await using AsyncServiceScope beforeScope = factory.Services.CreateAsyncScope();
+        EventsDbContext eventsDbBefore = beforeScope.ServiceProvider.GetRequiredService<EventsDbContext>();
+        BookingDbContext bookingDbBefore = beforeScope.ServiceProvider.GetRequiredService<BookingDbContext>();
+
+        int initialEventsCount = await eventsDbBefore.Events.CountAsync();
+        int initialSaleWindowsCount = await bookingDbBefore.EventSaleWindows.CountAsync();
+        int initialSeatsCount = await bookingDbBefore.EventSeats.CountAsync();
+
+        initialSaleWindowsCount.Should().Be(45);
+
+        // Run both seeders a second time — counts must remain unchanged
+        await factory.Services.SeedEventsAsync();
+        IReadOnlyList<EventSeedBlueprintDto> blueprints = await factory.Services.GetSeedBlueprintsAsync();
+        await factory.Services.SeedBookingInventoryAsync([.. blueprints.Select(DevelopmentSetupExtensions.ToBookingSeedInput)]);
+
+        await using AsyncServiceScope afterScope = factory.Services.CreateAsyncScope();
+        EventsDbContext eventsDbAfter = afterScope.ServiceProvider.GetRequiredService<EventsDbContext>();
+        BookingDbContext bookingDbAfter = afterScope.ServiceProvider.GetRequiredService<BookingDbContext>();
+
+        (await eventsDbAfter.Events.CountAsync()).Should().Be(initialEventsCount);
+        (await bookingDbAfter.EventSaleWindows.CountAsync()).Should().Be(initialSaleWindowsCount);
+        (await bookingDbAfter.EventSeats.CountAsync()).Should().Be(initialSeatsCount);
+
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage response = await client.GetAsync($"/api/v1/events/{EventsDataSeeder.IndieConcertEventId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        EventDetailsDto? dto = await response.Content.ReadFromJsonAsync<EventDetailsDto>(JsonOptions);
+        dto.Should().NotBeNull();
+        dto!.IsOnSale.Should().BeTrue();
+        dto.Sections.Should().HaveCount(2);
+        dto.Sections.Sum(s => s.AvailableSeats).Should().Be(200);
     }
 }
