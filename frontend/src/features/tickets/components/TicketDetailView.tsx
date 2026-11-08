@@ -39,7 +39,7 @@ export function TicketDetailView({ ticketId }: { ticketId: string }) {
 
   const statusUi = TICKET_STATUS_UI[ticket.status];
   const seatFields = [
-    { label: "Stand", value: ticket.sectionName },
+    { label: "Section", value: ticket.sectionName },
     { label: "Tier", value: ticket.tierName },
     { label: "Row", value: ticket.rowLabel },
     { label: "Seat", value: ticket.seatNumber },
@@ -59,7 +59,7 @@ export function TicketDetailView({ ticketId }: { ticketId: string }) {
           <Badge variant={statusUi.variant} className="text-[10px] font-bold tracking-wider uppercase">
             {statusUi.label}
           </Badge>
-          <h1 className="pt-1 text-xl font-black tracking-tight sm:text-2xl">{ticket.eventTitle ?? "E-Ticket"}</h1>
+          <h1 className="pt-1 text-xl font-black tracking-tight sm:text-2xl">{ticket.event?.title ?? "E-Ticket"}</h1>
         </div>
 
         <CardContent className="space-y-6 p-6">
@@ -73,18 +73,18 @@ export function TicketDetailView({ ticketId }: { ticketId: string }) {
           </div>
 
           <div className="space-y-2 text-xs">
-            {ticket.eventDate && (
+            {ticket.event?.eventDate && (
               <div className="flex items-center gap-2 font-semibold text-foreground">
                 <Calendar className="h-4 w-4 shrink-0 text-primary" />
-                <span>{formatDateTime(ticket.eventDate)}</span>
+                <span>{formatDateTime(ticket.event.eventDate)}</span>
               </div>
             )}
-            {ticket.venueName && (
+            {ticket.event?.venueName && (
               <div className="flex items-center gap-2 text-muted-foreground">
                 <MapPin className="h-4 w-4 shrink-0 text-primary" />
                 <span>
-                  {ticket.venueName}
-                  {ticket.venueAddress ? `, ${ticket.venueAddress}` : null}
+                  {ticket.event.venueName}
+                  {ticket.event.venueAddress ? `, ${ticket.event.venueAddress}` : null}
                 </span>
               </div>
             )}
@@ -103,7 +103,7 @@ export function TicketDetailView({ ticketId }: { ticketId: string }) {
             </div>
             <p className="inline-flex items-center gap-1.5 text-center text-[11px] text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
-              Present this QR pass directly on your screen at the stadium gate.
+              Present this QR pass directly on your screen at the venue gate.
             </p>
           </div>
         </CardContent>

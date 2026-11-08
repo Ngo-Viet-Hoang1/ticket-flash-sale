@@ -37,8 +37,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/directions", label: "Directions", icon: Compass },
 ];
 
-const TICKETS_NAV_ITEM: NavItem = { href: "/tickets", label: "My Tickets", icon: Ticket };
-
 const USER_NAV_ITEMS: NavItem[] = [
   { href: "/orders", label: "My Orders", icon: ReceiptText },
   { href: "/tickets", label: "My Tickets", icon: Ticket },
@@ -55,7 +53,7 @@ function NavLinksList({
   isAuthed?: boolean;
   onNavigate?: () => void;
 }) {
-  const items = isAuthed && !mobile ? [...NAV_ITEMS, TICKETS_NAV_ITEM] : NAV_ITEMS;
+  const items = isAuthed && !mobile ? [...NAV_ITEMS, ...USER_NAV_ITEMS] : NAV_ITEMS;
 
   return (
     <>

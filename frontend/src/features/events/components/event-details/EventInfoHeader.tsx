@@ -37,7 +37,6 @@ function SaleCountdownPill({ eventId, saleStartAt, serverTime }: SaleCountdownPi
     targetIso: saleStartAt,
     serverTime,
     onZero: refreshEvent,
-    maxRetries: 1,
     jitterMs: 1200,
   });
 

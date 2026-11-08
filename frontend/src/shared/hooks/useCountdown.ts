@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface UseCountdownOptions {
   targetIso: string;
@@ -9,16 +9,12 @@ export interface UseCountdownOptions {
   /** Optional backend `serverTime` ISO string used to derive skew when `clockOffsetMs` is omitted. */
   serverTime?: string;
   onZero?: () => void;
-  maxRetries?: number;
   jitterMs?: number;
-  retryBackoffMs?: number;
 }
 
 export interface UseCountdownResult {
   remainingMs: number | null;
   isExpired: boolean;
-  isExhausted: boolean;
-  resetRetries: () => void;
 }
 
 export function useCountdown({
@@ -26,17 +22,21 @@ export function useCountdown({
   clockOffsetMs,
   serverTime,
   onZero,
-  maxRetries = 1,
   jitterMs = 0,
-  retryBackoffMs = 0,
 }: UseCountdownOptions): UseCountdownResult {
-  const [remainingMs, setRemainingMs] = useState<number | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const [countdown, setCountdown] = useState<{ targetIso: string; remainingMs: number } | null>(
+    null,
+  );
   const onZeroRef = useRef(onZero);
+  const firedRef = useRef(false);
 
   useEffect(() => {
     onZeroRef.current = onZero;
   });
+
+  useEffect(() => {
+    firedRef.current = false;
+  }, [targetIso]);
 
   useEffect(() => {
     const targetMs = Date.parse(targetIso);
@@ -47,7 +47,7 @@ export function useCountdown({
 
     const update = () => {
       const left = Math.max(0, targetMs - (Date.now() + skewMs));
-      setRemainingMs(left);
+      setCountdown({ targetIso, remainingMs: left });
       if (left === 0) clearInterval(timer);
     };
 
@@ -57,22 +57,19 @@ export function useCountdown({
     return () => clearInterval(timer);
   }, [targetIso, clockOffsetMs, serverTime]);
 
+  const remainingMs = countdown?.targetIso === targetIso ? countdown.remainingMs : null;
   const isExpired = remainingMs === 0;
-  const isExhausted = attempt >= maxRetries;
 
   useEffect(() => {
-    if (!isExpired || isExhausted) return;
-    const delay = Math.random() * jitterMs + attempt * retryBackoffMs;
+    if (!isExpired || firedRef.current) return;
+    const delay = jitterMs > 0 ? Math.random() * jitterMs : 0;
     const id = setTimeout(() => {
+      if (firedRef.current) return;
+      firedRef.current = true;
       onZeroRef.current?.();
-      setAttempt((a) => a + 1);
     }, delay);
     return () => clearTimeout(id);
-  }, [isExpired, isExhausted, attempt, jitterMs, retryBackoffMs]);
+  }, [isExpired, jitterMs]);
 
-  const resetRetries = useCallback(() => {
-    setAttempt(0);
-  }, []);
-
-  return { remainingMs, isExpired, isExhausted, resetRetries };
+  return { remainingMs, isExpired };
 }

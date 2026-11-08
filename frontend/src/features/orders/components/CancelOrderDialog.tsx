@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/shared/api";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -19,6 +20,7 @@ interface CancelOrderDialogProps {
   orderId: string;
   size?: "sm" | "default";
   disabled?: boolean;
+  className?: string;
   onCancelled?: () => void;
 }
 
@@ -26,6 +28,7 @@ export function CancelOrderDialog({
   orderId,
   size = "default",
   disabled = false,
+  className,
   onCancelled,
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
@@ -45,7 +48,12 @@ export function CancelOrderDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size={size} variant="destructive" disabled={disabled}>
+        <Button
+          size={size}
+          variant="ghost"
+          disabled={disabled}
+          className={cn("text-muted-foreground hover:text-destructive", className)}
+        >
           Cancel Order
         </Button>
       </DialogTrigger>

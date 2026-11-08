@@ -9,7 +9,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ApiError, getErrorMessage, HttpStatus } from "@/shared/api";
+import { ApiError, getErrorMessage } from "@/shared/api";
 import { useAuthStore } from "@/shared/stores/useAuthStore";
 import { useCreateOrderMutation } from "@/features/orders/api/ordersMutations";
 import { eventKeys, useSectionSeatsQuery } from "../../api/eventsQueries";
@@ -127,7 +127,7 @@ export function SectionSeatWorkspace({ event, section, onBack }: SectionSeatWork
       {
         onSuccess: (order) => router.push(`/checkout/${order.orderId}`),
         onError: (error) => {
-          if (error instanceof ApiError && error.status === HttpStatus.CONFLICT) {
+          if (error instanceof ApiError && error.code === "Seat.Conflict") {
             setSelectedSeatIds([]);
             toast.error("Some seats were just taken by another buyer. Please pick different seats.");
             void queryClient.invalidateQueries({

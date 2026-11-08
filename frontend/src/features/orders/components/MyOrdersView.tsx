@@ -8,7 +8,7 @@ import { useRequireAuth } from "@/shared/hooks/useRequireAuth";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInfiniteOrdersQuery } from "../api/ordersQueries";
-import { ORDER_STATUSES, type OrderStatus } from "../types";
+import { CUSTOMER_ORDER_FILTERS, ORDER_STATUSES, type OrderStatus } from "../types";
 import { OrderCard } from "./OrderCard";
 import { ORDER_STATUS_UI } from "./OrderStatusBadge";
 
@@ -48,10 +48,21 @@ function OrdersList() {
     if (orders.length === 0) {
       return (
         <div className="space-y-2 py-12 text-center text-xs text-muted-foreground">
-          <p>No orders found.</p>
-          <Button asChild size="sm">
-            <Link href="/">Browse events</Link>
-          </Button>
+          {status ? (
+            <>
+              <p>No {ORDER_STATUS_UI[status].label.toLowerCase()} orders.</p>
+              <Button size="sm" variant="outline" onClick={() => setStatus(undefined)}>
+                Show all orders
+              </Button>
+            </>
+          ) : (
+            <>
+              <p>No orders found.</p>
+              <Button asChild size="sm">
+                <Link href="/">Browse events</Link>
+              </Button>
+            </>
+          )}
         </div>
       );
     }
@@ -74,7 +85,7 @@ function OrdersList() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1.5">
-        {[undefined, ...ORDER_STATUSES].map((s) => (
+        {[undefined, ...CUSTOMER_ORDER_FILTERS].map((s) => (
           <button
             key={s ?? "all"}
             type="button"

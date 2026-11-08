@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AlertCircle, ArrowLeft } from "lucide-react";
+import { ApiError, HttpStatus } from "@/shared/api";
 import { useRequireAuth } from "@/shared/hooks/useRequireAuth";
 import { formatDateTime, formatMoney } from "@/shared/lib/formatters";
 import { Button } from "@/shared/ui/button";
@@ -14,7 +15,7 @@ import { OrderStatusBadge } from "./OrderStatusBadge";
 
 export function CheckoutView({ orderId }: { orderId: string }) {
   const isAuthed = useRequireAuth();
-  const { data: order, isLoading, isError, refetch } = useOrderQuery(orderId, isAuthed);
+  const { data: order, isLoading, isError, error, refetch } = useOrderQuery(orderId, isAuthed);
 
   if (!isAuthed || isLoading) {
     return (
@@ -26,15 +27,31 @@ export function CheckoutView({ orderId }: { orderId: string }) {
   }
 
   if (isError || !order) {
+    const isNotFoundOrForbidden =
+      error instanceof ApiError &&
+      (error.status === HttpStatus.NOT_FOUND || error.status === HttpStatus.FORBIDDEN);
+
+    if (!isError || isNotFoundOrForbidden) {
+      return (
+        <div className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+          <AlertCircle className="h-8 w-8 text-destructive" />
+          <h1 className="text-xl font-bold text-foreground">Order not found</h1>
+          <p className="text-xs text-muted-foreground">
+            This order does not exist or you do not have access to it.
+          </p>
+          <Button asChild size="sm">
+            <Link href="/orders">Go to My Orders</Link>
+          </Button>
+        </div>
+      );
+    }
+
     return (
       <div className="mx-auto flex min-h-[50vh] max-w-lg flex-col items-center justify-center gap-3 px-4 py-16 text-center">
         <AlertCircle className="h-8 w-8 text-destructive" />
-        <h1 className="text-xl font-bold text-foreground">Order not found</h1>
-        <p className="text-xs text-muted-foreground">
-          This order does not exist or you do not have access to it.
-        </p>
-        <Button asChild size="sm">
-          <Link href="/orders">Go to My Orders</Link>
+        <h1 className="text-xl font-bold text-foreground">Unable to load order</h1>
+        <Button size="sm" variant="outline" onClick={() => void refetch()}>
+          Try again
         </Button>
       </div>
     );
@@ -52,10 +69,10 @@ export function CheckoutView({ orderId }: { orderId: string }) {
       <Card className="space-y-4 border-border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="text-xl font-black text-foreground">{order.eventTitle ?? "Your order"}</h1>
+            <h1 className="text-xl font-black text-foreground">{order.event?.title ?? "Your order"}</h1>
             <p className="text-xs text-muted-foreground">
-              {order.eventDate ? formatDateTime(order.eventDate) : null}
-              {order.venueName ? ` · ${order.venueName}` : null}
+              {order.event?.eventDate ? formatDateTime(order.event.eventDate) : null}
+              {order.event?.venueName ? ` · ${order.event.venueName}` : null}
             </p>
           </div>
           <OrderStatusBadge status={order.status} />
@@ -98,6 +115,7 @@ export function CheckoutView({ orderId }: { orderId: string }) {
         orderId={order.orderId}
         status={order.status}
         eventId={order.eventId}
+        totalLabel={formatMoney(order.totalAmount, order.currency)}
       />
     </div>
   );

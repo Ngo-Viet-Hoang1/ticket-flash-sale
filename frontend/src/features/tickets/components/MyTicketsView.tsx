@@ -1,10 +1,7 @@
 "use client";
 
-import { Suspense } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Calendar, MapPin, QrCode } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
 import { useRequireAuth } from "@/shared/hooks/useRequireAuth";
 import { formatDateTime, formatMoney } from "@/shared/lib/formatters";
 import { Badge } from "@/shared/ui/badge";
@@ -12,7 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useInfiniteTicketsQuery } from "../api/ticketsQueries";
-import { TICKET_STATUSES, type TicketStatus, type TicketSummaryResponse } from "../types";
+import type { TicketSummaryResponse } from "../types";
 import { TICKET_STATUS_UI } from "../utils/ticketStatus";
 
 interface EventTicketGroup {
@@ -33,9 +30,9 @@ function groupTicketsByEvent(tickets: TicketSummaryResponse[]): EventTicketGroup
     }
     groups.set(ticket.eventId, {
       eventId: ticket.eventId,
-      eventTitle: ticket.eventTitle ?? "Event",
-      eventDate: ticket.eventDate,
-      venueName: ticket.venueName,
+      eventTitle: ticket.event?.title ?? "Event",
+      eventDate: ticket.event?.eventDate,
+      venueName: ticket.event?.venueName,
       items: [ticket],
     });
   }
@@ -43,20 +40,8 @@ function groupTicketsByEvent(tickets: TicketSummaryResponse[]): EventTicketGroup
 }
 
 function TicketsList() {
-  const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const status = TICKET_STATUSES.find((s) => s === searchParams.get("status"));
-  const orderId = searchParams.get("orderId") ?? undefined;
   const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInfiniteTicketsQuery({ orderId, status });
-
-  const updateParam = (key: string, value: string | undefined) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (value) params.set(key, value);
-    else params.delete(key);
-    const qs = params.toString();
-    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
-  };
+    useInfiniteTicketsQuery();
 
   const tickets = data?.pages.flatMap((p) => p.items) ?? [];
   const groups = groupTicketsByEvent(tickets);
@@ -121,12 +106,12 @@ function TicketsList() {
                       <Badge variant={TICKET_STATUS_UI[ticket.status].variant}>
                         {TICKET_STATUS_UI[ticket.status].label}
                       </Badge>
-                      <span className="font-mono text-xs font-semibold text-foreground">
-                        {ticket.sectionName} · Seat {ticket.seatLabel}
+                      <span className="font-mono text-sm font-bold text-foreground">
+                        Row {ticket.rowLabel} · Seat {ticket.seatNumber}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {ticket.tierName} · {formatMoney(ticket.unitPrice, ticket.currency)} ·{" "}
+                      {ticket.sectionName} · {ticket.tierName} · {formatMoney(ticket.unitPrice, ticket.currency)} ·{" "}
                       <span className="font-mono">{ticket.ticketCode}</span>
                     </p>
                   </div>
@@ -152,39 +137,7 @@ function TicketsList() {
     );
   };
 
-  const statusOptions: (TicketStatus | undefined)[] = [undefined, ...TICKET_STATUSES];
-
-  return (
-    <div className="space-y-4">
-      {orderId && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
-          <span className="text-foreground">Showing tickets from your selected order.</span>
-          <Button variant="ghost" size="sm" onClick={() => updateParam("orderId", undefined)} className="h-7 text-xs">
-            View all tickets
-          </Button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {statusOptions.map((s) => (
-          <button
-            key={s ?? "all"}
-            type="button"
-            onClick={() => updateParam("status", s)}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
-              s === status
-                ? "bg-primary text-primary-foreground shadow-xs"
-                : "border border-border bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s ? TICKET_STATUS_UI[s].label : "All"}
-          </button>
-        ))}
-      </div>
-      {renderBody()}
-    </div>
-  );
+  return <div className="space-y-4">{renderBody()}</div>;
 }
 
 export function MyTicketsView() {
@@ -193,13 +146,7 @@ export function MyTicketsView() {
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-extrabold tracking-tight text-foreground">My Tickets</h1>
-      {isAuthed ? (
-        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
-          <TicketsList />
-        </Suspense>
-      ) : (
-        <Skeleton className="h-40 w-full" />
-      )}
+      {isAuthed ? <TicketsList /> : <Skeleton className="h-40 w-full" />}
     </div>
   );
 }
