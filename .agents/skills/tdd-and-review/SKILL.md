@@ -29,7 +29,7 @@ Inspect the actual diff and full touched files in a clean context. Do not trust 
 
 ### Axis 1 — Spec, Correctness & Concurrency
 - **Contract fidelity:** Endpoints, HTTP status codes, DTO fields, validation rules, RFC 7807 `extensions.code`, and edge cases match `docs/specs/<slug>.md` verbatim.
-- **Concurrency & Data Integrity:** Verify `oversell_count = 0`, lock ordering (no `40P01` cycles), transaction boundaries, isolation levels, explicit `.SetProperty(x => x.UpdatedAt, now)` on every `ExecuteUpdateAsync`, lazy-expiry consistency (`Held && HeldUntil <= now`), and webhook/payment idempotency.
+- **Concurrency & Data Integrity:** Verify `oversell_count = 0`, lock ordering (no `40P01` cycles), transaction boundaries + Postgres savepoints, isolation levels, `affected == 1` assertions on `Order` transitions before releasing seats, non-empty collection guards before `affected == count` CAS checks, distinct terminal outcomes (`AlreadyPaid`/`RefundRequired`/`AlreadyRefunded`), explicit `.SetProperty(x => x.UpdatedAt, now)` on every `ExecuteUpdateAsync`, lazy-expiry consistency, payment/seeder idempotency, and zero-lag startup guards.
 - **Test Strength:** Confirm integration/concurrency tests genuinely exercise real contention, race conditions, and failure paths rather than trivial happy-path mocks.
 
 ### Axis 2 — Standards, Clean Code & Simplicity (`AGENTS.md`)
@@ -37,8 +37,8 @@ Inspect the actual diff and full touched files in a clean context. Do not trust 
 - Strict `internal` encapsulation inside modules (`ModuleBoundaryTests` compliance).
 - Primary constructors, `Riok.Mapperly`, `CancellationToken ct` propagation, `TimeProvider` / `AuditableEntityInterceptor`, private EF parameterless constructors.
 - **Simplicity & Anti-Bloat:** Flag speculative endpoints, unused tables, internal/technical UI blocks exposed to the wrong persona (e.g., internal audit logs on customer checkout), and excessive micro-file splitting (`< 15`-line single-use files). Balance clarity and readability over extreme DRY.
-- **Backend Hygiene:** Flag bundled multi-feature/multi-config files, MediatR wrappers around `IOptions`/sync checks, duplicate DTOs, ambiguous `ToDto` Mapperly method names, dead entity mutators unused by `ExecuteUpdateAsync`, and empty/comment-only `catch` blocks.
-- **Frontend Hygiene:** Flag cross-feature `utils/` imports, unsplit `*Queries.ts` files containing HTTP/mutations, lifted modal `open` state that belongs in `<DialogTrigger asChild>`, speculative mount mutations, and custom `toast.error` callers missing `meta: { suppressToast: true }`.
+- **Backend Hygiene:** Flag bundled multi-feature/multi-config files, MediatR wrappers around `IOptions`/sync checks, `Guid.Empty`-only validators on authenticated/route-bound queries, duplicate enums or unread DTO flags, speculative gateway interfaces/tables, ambiguous `ToDto` Mapperly method names, dead entity mutators unused by `ExecuteUpdateAsync`, and empty/comment-only `catch` blocks.
+- **Frontend Hygiene:** Flag hand-written API DTO interfaces not derived from `@/shared/api/schema`, cross-feature `utils/` imports, unsplit `*Queries.ts` files containing HTTP/mutations, lifted modal `open` state that belongs in `<DialogTrigger asChild>`, countdown retry/manual-refresh bloat on zero-lag endpoints, speculative mount mutations, and custom `toast.error` callers missing `meta: { suppressToast: true }`.
 
 ### Severity Classification & Merge Gate
 Classify every finding with file path + line range:
