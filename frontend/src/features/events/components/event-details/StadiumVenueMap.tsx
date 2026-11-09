@@ -71,7 +71,6 @@ export function StadiumVenueMap({
   const { sections, ticketTiers, currency, isOnSale, status } = event;
   const isUpcoming = status === EVENT_STATUS.Published;
   const hoveredSection = sections.find((s) => s.sectionId === hoveredSectionId) ?? null;
-  const hasStadiumBlocks = sections.some((s) => Boolean(SECTION_BLOCKS[s.sectionName]));
 
   return (
     <Card className="relative overflow-hidden border-border/80 bg-card p-3 shadow-sm">
@@ -102,62 +101,7 @@ export function StadiumVenueMap({
         )}
       </div>
 
-      {!hasStadiumBlocks ? (
-        <div className="pt-2">
-          <div className="rounded-md border border-primary/30 bg-primary/10 py-2 text-center text-xs font-bold uppercase tracking-widest text-primary">
-            Stage / Performance Area
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {sections.map((section) => {
-              const soldOut = isSectionSoldOut(status, section.availableSeats);
-              const matchesPrice = priceFilter === null || section.startingPrice === priceFilter;
-              const isEligible = !soldOut && matchesPrice;
-              const isHovered = hoveredSectionId === section.sectionId;
-              const tierColor = getSectionTierColor(section.startingPrice, ticketTiers);
-
-              return (
-                <button
-                  key={section.sectionId}
-                  type="button"
-                  disabled={!isEligible}
-                  onClick={() => onSelectSection(section)}
-                  onMouseEnter={() => onHoverSection(section.sectionId)}
-                  onMouseLeave={() => onHoverSection(null)}
-                  style={
-                    isEligible && tierColor
-                      ? {
-                          borderColor: tierColor,
-                          backgroundColor: isHovered
-                            ? `color-mix(in srgb, ${tierColor} 18%, transparent)`
-                            : `color-mix(in srgb, ${tierColor} 8%, transparent)`,
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    "flex flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-all",
-                    isEligible
-                      ? "cursor-pointer border-border bg-card hover:border-primary"
-                      : "cursor-not-allowed border-border/50 bg-muted/30 opacity-50"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-bold text-foreground">
-                      {section.sectionName}
-                    </span>
-                    <span className="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                      {formatStartingPrice(section.startingPrice, currency)}
-                    </span>
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {getSectionAvailabilityLabel(isUpcoming, soldOut)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="relative mx-auto w-full select-none">
+      <div className="relative mx-auto w-full select-none">
           <svg
             viewBox="64 4 672 492"
             className="mx-auto h-auto max-h-[calc(100vh-13.5rem)] w-full"
@@ -233,8 +177,7 @@ export function StadiumVenueMap({
               );
             })}
           </svg>
-        </div>
-      )}
+      </div>
     </Card>
   );
 }
