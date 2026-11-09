@@ -20,7 +20,7 @@ Follow these rules whenever designing, implementing, or modifying observability,
 
 ## 2. Realistic Data & Verified Hardware Parity
 
-- **Exceed `shared_buffers`:** Scale the full benchmark dataset (`SEED_SCALE=FULL`) across all module tables so working data + indexes exceed PostgreSQL `shared_buffers` (25% DB RAM), while providing a scaled `SEED_SCALE=SMALL` profile for fast local dry-runs.
+- **Exceed `shared_buffers`:** Scale the full benchmark dataset (`SEED_SCALE=FULL`) across all module tables so working data + indexes exceed PostgreSQL `shared_buffers` (25% DB RAM), while keeping the exact 40 standard stadium block names (`EventsDataSeeder`) across both `Dev` and `Benchmark` profiles (for 100% FE SVG map parity) and providing a scaled `SEED_SCALE=SMALL` profile for fast local dry-runs.
 - **Verified Cloud Sizing:** Use non-burstable `c6i` (`1:2` vCPU:RAM) for API/LoadGen and `m6i` (`1:4` vCPU:RAM) for PostgreSQL + `gp3` EBS. Always check real provider size steps (`large`, `xlarge`, `2xlarge`, `4xlarge`) rather than guessing tiers or RAM ratios.
 - **Simple `.env` Config:** Pass runtime and environment settings through `.env` (`env_file`) + tracked `.env.ec2.example`; avoid Secrets Manager / KMS boilerplate unless explicitly requested.
 
