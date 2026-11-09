@@ -14,8 +14,8 @@ namespace TicketFlashSale.Modules.Events;
 public static class EventsModule
 {
     public static Guid FlagshipEventId => EventsDataSeeder.FlagshipEventId;
-    public static Guid IndieConcertEventId => EventsDataSeeder.IndieConcertEventId;
-    public static Guid ChamberSymphonyEventId => EventsDataSeeder.ChamberSymphonyEventId;
+    public static Guid SupernovaConcertEventId => EventsDataSeeder.SupernovaConcertEventId;
+    public static Guid EsportsFinalsEventId => EventsDataSeeder.EsportsFinalsEventId;
 
     public static IServiceCollection AddEventsModule(
         this IServiceCollection services,

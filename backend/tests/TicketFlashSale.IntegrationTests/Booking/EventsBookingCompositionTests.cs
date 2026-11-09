@@ -399,7 +399,7 @@ public class EventsBookingCompositionTests(BookingCompositionWebAppFactory facto
     }
 
     [Fact]
-    public async Task SeedAndSmallOnSaleTheaterEvents_ShouldBeIdempotentAndExpose200AvailableSeats()
+    public async Task SeedAllNonDraftStadiumEvents_ShouldBeIdempotentAndExpose40StadiumBlocks()
     {
         await using AsyncServiceScope beforeScope = factory.Services.CreateAsyncScope();
         EventsDbContext eventsDbBefore = beforeScope.ServiceProvider.GetRequiredService<EventsDbContext>();
@@ -408,8 +408,14 @@ public class EventsBookingCompositionTests(BookingCompositionWebAppFactory facto
         int initialEventsCount = await eventsDbBefore.Events.CountAsync();
         int initialSaleWindowsCount = await bookingDbBefore.EventSaleWindows.CountAsync();
         int initialSeatsCount = await bookingDbBefore.EventSeats.CountAsync();
+        int initialOrdersCount = await bookingDbBefore.Orders.CountAsync();
+        int initialTicketsCount = await bookingDbBefore.Tickets.CountAsync();
 
-        initialSaleWindowsCount.Should().Be(45);
+        initialEventsCount.Should().Be(20);
+        initialSaleWindowsCount.Should().Be(15);
+        initialSeatsCount.Should().Be(150_000);
+        initialOrdersCount.Should().Be(8 * 2_500);
+        initialTicketsCount.Should().Be(8 * 10_000);
 
         // Run both seeders a second time — counts must remain unchanged
         await factory.Services.SeedEventsAsync();
@@ -423,15 +429,40 @@ public class EventsBookingCompositionTests(BookingCompositionWebAppFactory facto
         (await eventsDbAfter.Events.CountAsync()).Should().Be(initialEventsCount);
         (await bookingDbAfter.EventSaleWindows.CountAsync()).Should().Be(initialSaleWindowsCount);
         (await bookingDbAfter.EventSeats.CountAsync()).Should().Be(initialSeatsCount);
+        (await bookingDbAfter.Orders.CountAsync()).Should().Be(initialOrdersCount);
+        (await bookingDbAfter.Tickets.CountAsync()).Should().Be(initialTicketsCount);
 
         using HttpClient client = factory.CreateClient();
-        HttpResponseMessage response = await client.GetAsync($"/api/v1/events/{EventsDataSeeder.IndieConcertEventId}");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        EventDetailsDto? dto = await response.Content.ReadFromJsonAsync<EventDetailsDto>(JsonOptions);
-        dto.Should().NotBeNull();
-        dto!.IsOnSale.Should().BeTrue();
-        dto.Sections.Should().HaveCount(2);
-        dto.Sections.Sum(s => s.AvailableSeats).Should().Be(200);
+        HttpResponseMessage onSaleResponse = await client.GetAsync($"/api/v1/events/{EventsDataSeeder.SupernovaConcertEventId}");
+        onSaleResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EventDetailsDto? onSaleDto = await onSaleResponse.Content.ReadFromJsonAsync<EventDetailsDto>(JsonOptions);
+        onSaleDto.Should().NotBeNull();
+        onSaleDto!.IsOnSale.Should().BeTrue();
+        onSaleDto.Sections.Should().HaveCount(40);
+        onSaleDto.Sections.Sum(s => s.AvailableSeats).Should().Be(10_000);
+
+        Guid publishedEventId = await eventsDbAfter.Events
+            .Where(e => e.Status == EventStatus.Published)
+            .Select(e => e.Id)
+            .FirstAsync();
+        HttpResponseMessage publishedResponse = await client.GetAsync($"/api/v1/events/{publishedEventId}");
+        publishedResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EventDetailsDto? publishedDto = await publishedResponse.Content.ReadFromJsonAsync<EventDetailsDto>(JsonOptions);
+        publishedDto.Should().NotBeNull();
+        publishedDto!.Sections.Should().HaveCount(40);
+        publishedDto.Sections.Should().AllSatisfy(s => s.StartingPrice.Should().NotBeNull());
+        publishedDto.Sections.Sum(s => s.AvailableSeats).Should().Be(10_000);
+
+        Guid soldOutEventId = await eventsDbAfter.Events
+            .Where(e => e.Status == EventStatus.SoldOut)
+            .Select(e => e.Id)
+            .FirstAsync();
+        HttpResponseMessage soldOutResponse = await client.GetAsync($"/api/v1/events/{soldOutEventId}");
+        soldOutResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        EventDetailsDto? soldOutDto = await soldOutResponse.Content.ReadFromJsonAsync<EventDetailsDto>(JsonOptions);
+        soldOutDto.Should().NotBeNull();
+        soldOutDto!.Sections.Should().HaveCount(40);
+        soldOutDto.Sections.Sum(s => s.AvailableSeats).Should().Be(0);
     }
 }
