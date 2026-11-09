@@ -38,6 +38,7 @@ Execute an approved spec in `docs/specs/<slug>.md` end-to-end while minimizing t
 
 ### 4. Automatic Commit Playbook (STRICTLY READ-ONLY GIT)
 - **NEVER** execute `git add`, `git commit`, `git stage`, or destructive git commands.
+- **Pre-Commit Flow Summary:** Before emitting the Commit Playbook, provide a concise 10–15 line execution flow summary mapping how requests traverse the touched files so the developer can verify comprehension and spot bloat before committing.
 - Run read-only `git log -n 3 --format="%h %ai %s"` and `git status --short`.
 - Group all changed/new files belonging to this spec into small, coherent **vertical commit slices** (easiest/lowest-risk slices first; exclude unrelated pre-existing working-tree files).
 - Assign **chronological timestamps continuing after the latest commit date** (spaced naturally across days) with Angular conventional commit messages.
