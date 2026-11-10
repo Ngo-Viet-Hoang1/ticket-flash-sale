@@ -55,6 +55,8 @@ public sealed class BookingOrdersFixture : IAsyncLifetime
     public PessimisticLockOrdersWebAppFactory PessimisticLock { get; private set; } = default!;
     public UnorderedPessimisticLockOrdersWebAppFactory UnorderedPessimisticLock { get; private set; } = default!;
     public InterceptedAtomicCasOrdersWebAppFactory InterceptedAtomicCas { get; private set; } = default!;
+    public V0PessimisticNoFastFailOrdersWebAppFactory V0PessimisticNoFastFail { get; private set; } = default!;
+    public V1aAtomicCasNoFastFailOrdersWebAppFactory V1aAtomicCasNoFastFail { get; private set; } = default!;
 
     public async Task InitializeAsync()
     {
@@ -73,11 +75,15 @@ public sealed class BookingOrdersFixture : IAsyncLifetime
         await CloneDatabaseFromTemplateAsync(adminConnectionString, "orders_pessimistic");
         await CloneDatabaseFromTemplateAsync(adminConnectionString, "orders_unordered");
         await CloneDatabaseFromTemplateAsync(adminConnectionString, "orders_intercepted");
+        await CloneDatabaseFromTemplateAsync(adminConnectionString, "orders_v0_no_fastfail");
+        await CloneDatabaseFromTemplateAsync(adminConnectionString, "orders_v1a_no_fastfail");
 
         AtomicCas = new AtomicCasOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_cas"));
         PessimisticLock = new PessimisticLockOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_pessimistic"));
         UnorderedPessimisticLock = new UnorderedPessimisticLockOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_unordered"));
         InterceptedAtomicCas = new InterceptedAtomicCasOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_intercepted"));
+        V0PessimisticNoFastFail = new V0PessimisticNoFastFailOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_v0_no_fastfail"));
+        V1aAtomicCasNoFastFail = new V1aAtomicCasNoFastFailOrdersWebAppFactory(BuildDatabaseConnectionString(adminConnectionString, "orders_v1a_no_fastfail"));
     }
 
     public async Task DisposeAsync()
@@ -86,6 +92,8 @@ public sealed class BookingOrdersFixture : IAsyncLifetime
         await DisposeFactoryAsync(PessimisticLock);
         await DisposeFactoryAsync(UnorderedPessimisticLock);
         await DisposeFactoryAsync(InterceptedAtomicCas);
+        await DisposeFactoryAsync(V0PessimisticNoFastFail);
+        await DisposeFactoryAsync(V1aAtomicCasNoFastFail);
         NpgsqlConnection.ClearAllPools();
         await _postgres.DisposeAsync();
     }
@@ -178,6 +186,8 @@ public abstract class OrdersWebAppFactory(string databaseConnectionString) : Web
 
     protected virtual bool EnableDeterministicLockOrdering => true;
 
+    protected virtual bool EnablePreTransactionFastFail => true;
+
     protected virtual int HoldDurationMinutes => 5;
 
     protected virtual int MaxSeatsPerUserPerEvent => 4;
@@ -211,6 +221,7 @@ public abstract class OrdersWebAppFactory(string databaseConnectionString) : Web
         builder.UseSetting("RateLimiting:PublicReadPermitLimit", "5000");
         builder.UseSetting("Booking:HoldStrategy", HoldStrategy);
         builder.UseSetting("Booking:EnableDeterministicLockOrdering", EnableDeterministicLockOrdering ? "true" : "false");
+        builder.UseSetting("Booking:EnablePreTransactionFastFail", EnablePreTransactionFastFail ? "true" : "false");
         builder.UseSetting("Booking:HoldDurationMinutes", HoldDurationMinutes.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Booking:MaxSeatsPerUserPerEvent", MaxSeatsPerUserPerEvent.ToString(CultureInfo.InvariantCulture));
         builder.UseSetting("Booking:TicketSigningKey", TestTicketSigningKey);
@@ -266,14 +277,17 @@ public abstract class OrdersWebAppFactory(string databaseConnectionString) : Web
         await db.PaymentTransactions.ExecuteDeleteAsync();
     }
 
-    public async Task<IReadOnlyList<Guid>> GetAvailableSeatIdsAsync(int count, int skip = 0)
+    public Task<IReadOnlyList<Guid>> GetAvailableSeatIdsAsync(int count, int skip = 0) =>
+        GetAvailableSeatIdsForEventAsync(EventsDataSeeder.FlagshipEventId, count, skip);
+
+    public async Task<IReadOnlyList<Guid>> GetAvailableSeatIdsForEventAsync(Guid eventId, int count, int skip = 0)
     {
         await using AsyncServiceScope scope = Services.CreateAsyncScope();
         BookingDbContext db = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
 
         return await db.EventSeats
             .AsNoTracking()
-            .Where(es => es.EventId == EventsDataSeeder.FlagshipEventId && es.Status == EventSeatStatus.Available)
+            .Where(es => es.EventId == eventId && es.Status == EventSeatStatus.Available)
             .OrderBy(es => es.Id)
             .Skip(skip)
             .Take(count)
@@ -365,6 +379,20 @@ public sealed class InterceptedAtomicCasOrdersWebAppFactory(string databaseConne
 
     protected override void ConfigureAdditionalTestServices(IServiceCollection services) =>
         ReplaceBookingDbContextWithInterceptor(services, _interceptor);
+}
+
+public sealed class V0PessimisticNoFastFailOrdersWebAppFactory(string databaseConnectionString)
+    : OrdersWebAppFactory(databaseConnectionString)
+{
+    protected override string HoldStrategy => "PessimisticLock";
+    protected override bool EnablePreTransactionFastFail => false;
+}
+
+public sealed class V1aAtomicCasNoFastFailOrdersWebAppFactory(string databaseConnectionString)
+    : OrdersWebAppFactory(databaseConnectionString)
+{
+    protected override string HoldStrategy => "AtomicCas";
+    protected override bool EnablePreTransactionFastFail => false;
 }
 
 internal sealed class DeadlockSyncInterceptor : DbCommandInterceptor, IDisposable

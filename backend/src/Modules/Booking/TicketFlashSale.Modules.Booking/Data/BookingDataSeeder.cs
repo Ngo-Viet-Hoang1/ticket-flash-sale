@@ -156,29 +156,49 @@ internal sealed class BookingDataSeeder(
         }
     }
 
-    public async Task ResetEventInventoryAsync(Guid eventId, CancellationToken ct = default)
+    public Task ResetEventInventoryAsync(Guid eventId, CancellationToken ct = default) =>
+        ResetEventsInventoryCoreAsync([eventId], ct);
+
+    public async Task<int> ResetAllOnSaleInventoriesAsync(CancellationToken ct = default)
+    {
+        Guid[] onSaleEventIds = await db.EventSaleWindows
+            .AsNoTracking()
+            .Where(w => w.Status == SaleWindowStatus.OnSale)
+            .Select(w => w.EventId)
+            .ToArrayAsync(ct);
+
+        if (onSaleEventIds.Length == 0)
+        {
+            return 0;
+        }
+
+        return await ResetEventsInventoryCoreAsync(onSaleEventIds, ct);
+    }
+
+    private async Task<int> ResetEventsInventoryCoreAsync(Guid[] eventIds, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        DateTimeOffset now = timeProvider.GetUtcNow();
 
         int affected = await db.EventSeats
-            .Where(es => es.EventId == eventId && es.Status != EventSeatStatus.Available)
+            .Where(es => eventIds.Contains(es.EventId) && es.Status != EventSeatStatus.Available)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(e => e.Status, EventSeatStatus.Available)
                 .SetProperty(e => e.OwnerUserId, (Guid?)null)
                 .SetProperty(e => e.HeldUntil, (DateTimeOffset?)null)
                 .SetProperty(e => e.CurrentOrderId, (Guid?)null)
-                .SetProperty(e => e.UpdatedAt, (DateTimeOffset?)timeProvider.GetUtcNow()), ct);
+                .SetProperty(e => e.UpdatedAt, (DateTimeOffset?)now), ct);
 
         await db.Tickets
-            .Where(t => t.EventId == eventId)
+            .Where(t => eventIds.Contains(t.Order.EventId))
             .ExecuteDeleteAsync(ct);
 
         await db.OrderItems
-            .Where(oi => oi.Order.EventId == eventId)
+            .Where(oi => eventIds.Contains(oi.Order.EventId))
             .ExecuteDeleteAsync(ct);
 
         await db.Orders
-            .Where(o => o.EventId == eventId)
+            .Where(o => eventIds.Contains(o.EventId))
             .ExecuteDeleteAsync(ct);
 
         await tx.CommitAsync(ct);
@@ -186,10 +206,12 @@ internal sealed class BookingDataSeeder(
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
-                "Reset booking inventory for {EventId}: {Count} seats reset to Available.",
-                eventId,
+                "Reset booking inventory for {EventCount} event(s): {Count} seats reset to Available.",
+                eventIds.Length,
                 affected);
         }
+
+        return affected;
     }
 
     public async Task ReSeedAsync(

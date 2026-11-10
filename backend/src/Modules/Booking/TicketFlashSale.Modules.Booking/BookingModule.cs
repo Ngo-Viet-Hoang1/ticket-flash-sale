@@ -16,6 +16,8 @@ namespace TicketFlashSale.Modules.Booking;
 
 public static class BookingModule
 {
+    public const string MeterName = "TicketFlashSale.Booking";
+
     public static IServiceCollection AddBookingModule(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -61,6 +63,8 @@ public static class BookingModule
             };
         });
 
+        services.AddMetrics();
+        services.AddSingleton<BookingMetrics>();
         services.AddSingleton<TicketQrSigner>();
         services.AddSingleton<OrderExpirationScanner>();
         services.AddHostedService(sp => sp.GetRequiredService<OrderExpirationScanner>());
@@ -98,6 +102,15 @@ public static class BookingModule
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         BookingDataSeeder seeder = scope.ServiceProvider.GetRequiredService<BookingDataSeeder>();
         await seeder.ResetEventInventoryAsync(eventId, ct);
+    }
+
+    public static async Task<int> ResetAllBookingInventoriesAsync(
+        this IServiceProvider services,
+        CancellationToken ct = default)
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        BookingDataSeeder seeder = scope.ServiceProvider.GetRequiredService<BookingDataSeeder>();
+        return await seeder.ResetAllOnSaleInventoriesAsync(ct);
     }
 
     public static async Task ReSeedBookingInventoryAsync(

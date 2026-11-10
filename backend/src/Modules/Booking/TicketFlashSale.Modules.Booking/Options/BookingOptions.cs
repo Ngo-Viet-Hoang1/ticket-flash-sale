@@ -14,6 +14,7 @@ internal sealed class BookingOptions
 
     public HoldStrategy HoldStrategy { get; set; } = HoldStrategy.AtomicCas;
     public bool EnableDeterministicLockOrdering { get; set; } = true;
+    public bool EnablePreTransactionFastFail { get; set; } = true;
     public int HoldDurationMinutes { get; set; } = 5;
     public int MaxSeatsPerUserPerEvent { get; set; } = 4;
     public string TicketSigningKey { get; set; } = string.Empty;
