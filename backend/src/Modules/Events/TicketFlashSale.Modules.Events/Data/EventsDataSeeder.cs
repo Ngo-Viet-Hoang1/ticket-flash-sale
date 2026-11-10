@@ -1,13 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data.Entities;
+using TicketFlashSale.Modules.Events.Options;
 
 namespace TicketFlashSale.Modules.Events.Data;
 
 internal sealed class EventsDataSeeder(
     EventsDbContext db,
     TimeProvider timeProvider,
+    IOptions<SeedingOptions> seedingOptions,
     ILogger<EventsDataSeeder> logger)
 {
     public static readonly Guid FlagshipVenueId = Guid.Parse("33333333-3333-3333-3333-333333333301");
@@ -32,16 +35,18 @@ internal sealed class EventsDataSeeder(
         try
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
+            SeedProfile profile = seedingOptions.Value.Profile;
+            int stadiumCapacity = profile == SeedProfile.Benchmark ? 40_000 : 10_000;
 
             Venue stadium = new(
                 FlagshipVenueId,
                 "Chaotic Star Sea National Stadium",
                 "1 Celestial Boulevard, Star Sea Arena Complex",
                 "Star Sea Metropolis",
-                10_000);
+                stadiumCapacity);
             await db.Venues.AddAsync(stadium, ct);
 
-            List<Section> stadiumSections = CreateSections(stadium.Id);
+            List<Section> stadiumSections = CreateSections(stadium.Id, profile);
             await db.Sections.AddRangeAsync(stadiumSections, ct);
             await db.SaveChangesAsync(ct);
 
@@ -121,64 +126,66 @@ internal sealed class EventsDataSeeder(
         await SeedAsync(ct);
     }
 
-    internal static List<Section> CreateSections(Guid venueId)
+    internal static List<Section> CreateSections(Guid venueId, SeedProfile profile = SeedProfile.Dev)
     {
         List<Section> sections = [];
         int displayOrder = 1;
+        int standCapacity = profile == SeedProfile.Benchmark ? 1_024 : 256;
+        int cornerCapacity = profile == SeedProfile.Benchmark ? 784 : 196;
 
-        // Stand A Lower Tier (6 x 256 = 1,536 seats, center 2 blocks are VIP)
+        // Stand A Lower Tier (center 2 blocks are VIP)
         for (int i = 1; i <= 6; i++)
         {
             string name = i is 3 or 4 ? $"VIP-A10{i}" : $"Stand A - Block A10{i}";
             string desc = i is 3 or 4 ? $"VIP Main Stand Center Front A10{i}" : $"Main Stand Lower Tier A10{i}";
-            sections.Add(new Section(venueId, name, displayOrder++, 256, desc));
+            sections.Add(new Section(venueId, name, displayOrder++, standCapacity, desc));
         }
 
-        // Stand A Upper Tier (6 x 256 = 1,536 seats)
+        // Stand A Upper Tier
         for (int i = 1; i <= 6; i++)
         {
-            sections.Add(new Section(venueId, $"Stand A - Block A20{i}", displayOrder++, 256, $"Main Stand Upper Tier A20{i}"));
+            sections.Add(new Section(venueId, $"Stand A - Block A20{i}", displayOrder++, standCapacity, $"Main Stand Upper Tier A20{i}"));
         }
 
-        // Stand B Lower Tier (6 x 256 = 1,536 seats)
+        // Stand B Lower Tier
         for (int i = 1; i <= 6; i++)
         {
-            sections.Add(new Section(venueId, $"Stand B - Block B10{i}", displayOrder++, 256, $"Opposite Stand Lower Tier B10{i}"));
+            sections.Add(new Section(venueId, $"Stand B - Block B10{i}", displayOrder++, standCapacity, $"Opposite Stand Lower Tier B10{i}"));
         }
 
-        // Stand B Upper Tier (6 x 256 = 1,536 seats)
+        // Stand B Upper Tier
         for (int i = 1; i <= 6; i++)
         {
-            sections.Add(new Section(venueId, $"Stand B - Block B20{i}", displayOrder++, 256, $"Opposite Stand Upper Tier B20{i}"));
+            sections.Add(new Section(venueId, $"Stand B - Block B20{i}", displayOrder++, standCapacity, $"Opposite Stand Upper Tier B20{i}"));
         }
 
-        // Stand C (West Goal End): 3 Lower + 3 Upper (6 x 256 = 1,536 seats)
+        // Stand C (West Goal End): 3 Lower + 3 Upper
         for (int i = 1; i <= 3; i++)
         {
-            sections.Add(new Section(venueId, $"Stand C - Block C10{i}", displayOrder++, 256, $"West Goal Stand Lower Tier C10{i}"));
-        }
-
-        for (int i = 1; i <= 3; i++)
-        {
-            sections.Add(new Section(venueId, $"Stand C - Block C20{i}", displayOrder++, 256, $"West Goal Stand Upper Tier C20{i}"));
-        }
-
-        // Stand D (East Goal End): 3 Lower + 3 Upper (6 x 256 = 1,536 seats)
-        for (int i = 1; i <= 3; i++)
-        {
-            sections.Add(new Section(venueId, $"Stand D - Block D10{i}", displayOrder++, 256, $"East Goal Stand Lower Tier D10{i}"));
+            sections.Add(new Section(venueId, $"Stand C - Block C10{i}", displayOrder++, standCapacity, $"West Goal Stand Lower Tier C10{i}"));
         }
 
         for (int i = 1; i <= 3; i++)
         {
-            sections.Add(new Section(venueId, $"Stand D - Block D20{i}", displayOrder++, 256, $"East Goal Stand Upper Tier D20{i}"));
+            sections.Add(new Section(venueId, $"Stand C - Block C20{i}", displayOrder++, standCapacity, $"West Goal Stand Upper Tier C20{i}"));
         }
 
-        // 4 Corners (4 x 196 = 784 seats; 9,216 + 784 = 10,000 total)
-        sections.Add(new Section(venueId, "Corner A-C (North-West)", displayOrder++, 196, "Corner connection between Stand A and C"));
-        sections.Add(new Section(venueId, "Corner A-D (North-East)", displayOrder++, 196, "Corner connection between Stand A and D"));
-        sections.Add(new Section(venueId, "Corner B-C (South-West)", displayOrder++, 196, "Corner connection between Stand B and C"));
-        sections.Add(new Section(venueId, "Corner B-D (South-East)", displayOrder++, 196, "Corner connection between Stand B and D"));
+        // Stand D (East Goal End): 3 Lower + 3 Upper
+        for (int i = 1; i <= 3; i++)
+        {
+            sections.Add(new Section(venueId, $"Stand D - Block D10{i}", displayOrder++, standCapacity, $"East Goal Stand Lower Tier D10{i}"));
+        }
+
+        for (int i = 1; i <= 3; i++)
+        {
+            sections.Add(new Section(venueId, $"Stand D - Block D20{i}", displayOrder++, standCapacity, $"East Goal Stand Upper Tier D20{i}"));
+        }
+
+        // 4 Corners (Dev: 9,216 + 784 = 10,000; Benchmark: 36,864 + 3,136 = 40,000)
+        sections.Add(new Section(venueId, "Corner A-C (North-West)", displayOrder++, cornerCapacity, "Corner connection between Stand A and C"));
+        sections.Add(new Section(venueId, "Corner A-D (North-East)", displayOrder++, cornerCapacity, "Corner connection between Stand A and D"));
+        sections.Add(new Section(venueId, "Corner B-C (South-West)", displayOrder++, cornerCapacity, "Corner connection between Stand B and C"));
+        sections.Add(new Section(venueId, "Corner B-D (South-East)", displayOrder++, cornerCapacity, "Corner connection between Stand B and D"));
 
         return sections;
     }
@@ -440,6 +447,7 @@ internal sealed class EventsDataSeeder(
         foreach (Seat seat in physicalSeats)
         {
             string secName = sectionNames.GetValueOrDefault(seat.SectionId, string.Empty);
+
             TicketTier assignedTier = secName switch
             {
                 "VIP-A103" or "VIP-A104" => vipTier,

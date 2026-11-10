@@ -102,7 +102,7 @@ public class EventsDataSeederLogicTests
         onSale.Should().AllSatisfy(e => e.IsOnSale(_referenceNow).Should().BeTrue());
 
         Event flagship = onSale.Single(e => e.Id == EventsDataSeeder.FlagshipEventId);
-        flagship.Title.Should().Be("Premier Grand Championship Final: Solar Titans vs Nebula United");
+        flagship.Title.Should().Be("Premier Grand Championship Final: Tiannan vs Moulan Plains");
         flagship.Category.Should().Be(EventCategory.Sports);
 
         onSale.Single(e => e.Id == EventsDataSeeder.SupernovaConcertEventId)
