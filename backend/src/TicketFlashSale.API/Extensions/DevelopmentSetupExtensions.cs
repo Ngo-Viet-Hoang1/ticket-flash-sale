@@ -14,7 +14,7 @@ public static class DevelopmentSetupExtensions
         this WebApplication app,
         CancellationToken ct = default)
     {
-        if (!app.Environment.IsDevelopment() || EF.IsDesignTime)
+        if ((!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Benchmark")) || EF.IsDesignTime)
         {
             return;
         }
@@ -37,6 +37,21 @@ public static class DevelopmentSetupExtensions
             return Results.Ok(new { message = "Flagship event inventory reset to Available successfully." });
         })
         .WithName("ResetFlagshipInventory")
+        .WithTags("Testing");
+
+        app.MapPost("/api/test/events/reset-all-inventory", async (IServiceProvider services, CancellationToken token) =>
+        {
+            int resetSeats = await services.ResetAllBookingInventoriesAsync(token);
+
+            return Results.Ok(new
+            {
+                message = "All OnSale event inventories reset to Available successfully.",
+                resetSeats
+            });
+        })
+        .AllowAnonymous()
+        .DisableRateLimiting()
+        .WithName("ResetAllInventory")
         .WithTags("Testing");
 
         app.MapPost("/api/test/events/reseed", async (IServiceProvider services, CancellationToken token) =>
