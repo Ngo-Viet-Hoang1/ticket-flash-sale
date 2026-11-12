@@ -17,6 +17,7 @@ appsettings.*.local.json
 .env
 .env.*
 !.env.example
+!.env.*.example
 
 # Java / Maven
 **/backend-java

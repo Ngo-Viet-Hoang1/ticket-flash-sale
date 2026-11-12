@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+tests/
+**/.vs/
+**/.vscode/
+**/*.user
+**/*.suo
+**/appsettings.*.local.json
+**/.env*
+**/Dockerfile*
+**/.dockerignore
