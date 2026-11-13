@@ -39,3 +39,6 @@ Thumbs.db
 # Docs (keep ADRs tracked, ignore local working thesis notes)
 docs/*
 !docs/adr/
+
+# Generated on EC2-Obs by bootstrap-node.sh from prometheus.ec2.yml.tmpl
+infra/observability/prometheus/prometheus.ec2.yml

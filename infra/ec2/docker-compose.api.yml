@@ -1,0 +1,32 @@
+services:
+  api:
+    image: ${API_IMAGE}
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    ulimits:
+      nofile:
+        soft: 250000
+        hard: 250000
+    environment:
+      ASPNETCORE_ENVIRONMENT: Benchmark
+      ConnectionStrings__Database: "Host=${DB_PRIVATE_IP};Port=5432;Database=${POSTGRES_DB:-ticket_flash_sale_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD};Maximum Pool Size=${NPGSQL_MAX_POOL_SIZE:-150}"
+      Jwt__SecretKey: "${JWT_SECRET_KEY}"
+      Jwt__Issuer: "${JWT_ISSUER:-TicketFlashSale}"
+      Jwt__Audience: "${JWT_AUDIENCE:-TicketFlashSaleClient}"
+      Booking__TicketSigningKey: "${TICKET_SIGNING_KEY}"
+      Booking__HoldStrategy: "${BOOKING_HOLD_STRATEGY:-PessimisticLock}"
+      Booking__EnablePreTransactionFastFail: "${BOOKING_FAST_FAIL:-false}"
+      Seeding__Profile: "${SEEDING_PROFILE:-Benchmark}"
+      RateLimiting__Enabled: "false"
+      Payments__EnableMockSimulation: "false"
+
+  node_exporter:
+    image: prom/node-exporter:v1.9.0
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro,rslave
