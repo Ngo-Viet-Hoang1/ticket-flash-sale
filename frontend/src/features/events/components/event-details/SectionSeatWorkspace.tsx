@@ -16,6 +16,7 @@ import { eventKeys, useSectionSeatsQuery } from "../../api/eventsQueries";
 import { getSectionPlacement, type StadiumZone } from "../../config/stadiumLayout";
 import { EVENT_STATUS, SEAT_STATUS, type EventDetails, type SeatItem, type SectionOverview } from "../../types";
 import { formatStartingPrice } from "../../utils/eventFormatters";
+import { SeatViewPreviewCard } from "../stadium-view";
 
 const MAX_SEATS_PER_USER = 4;
 
@@ -274,6 +275,12 @@ export function SectionSeatWorkspace({ event, section, onBack }: SectionSeatWork
           </div>
           <span className="text-[11px] font-semibold text-muted-foreground">{placement.label}</span>
         </div>
+
+        <SeatViewPreviewCard
+          sectionName={section.sectionName}
+          eventTitle={event.title}
+          venueName={event.venue.name}
+        />
 
         <div className="space-y-2">
           <p className="text-xs font-semibold text-foreground">
