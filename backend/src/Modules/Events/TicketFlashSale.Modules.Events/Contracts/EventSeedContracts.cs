@@ -1,5 +1,11 @@
 namespace TicketFlashSale.Modules.Events.Contracts;
 
+public enum SeedProfile
+{
+    Dev = 0,
+    Benchmark = 1
+}
+
 public sealed record EventSeatBlueprintDto(
     Guid SeatId,
     Guid SectionId,

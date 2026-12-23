@@ -14,6 +14,7 @@ builder.Services.AddApiInfrastructure(builder.Environment, builder.Configuration
 builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
+builder.Services.AddApiObservability(builder.Configuration);
 builder.Services.AddApiDocumentation();
 
 // MediatR & MassTransit
@@ -51,6 +52,10 @@ app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {
     app.UseForwardedHeaders();
+}
+
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Benchmark"))
+{
     app.UseHttpsRedirection();
 }
 
@@ -73,6 +78,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapApiObservability();
 app.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 

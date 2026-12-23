@@ -1,0 +1,27 @@
+services:
+  node_exporter:
+    image: prom/node-exporter:v1.9.0
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+    volumes:
+      - /:/host:ro,rslave
+
+  k6:
+    profiles: ["k6"]
+    image: grafana/k6:0.57.0
+    network_mode: host
+    ulimits:
+      nofile:
+        soft: 250000
+        hard: 250000
+    volumes:
+      - ../../load-tests:/load-tests
+    environment:
+      API_BASE_URL: "http://${API_PRIVATE_IP}:8080"
+      K6_PROMETHEUS_RW_SERVER_URL: "http://${OBS_PRIVATE_IP}:9090/api/v1/write"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY}"
+      JWT_ISSUER: "${JWT_ISSUER:-TicketFlashSale}"
+      JWT_AUDIENCE: "${JWT_AUDIENCE:-TicketFlashSaleClient}"

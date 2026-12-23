@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using TicketFlashSale.Modules.Events.Contracts;
 using TicketFlashSale.Modules.Events.Data;
+using TicketFlashSale.Modules.Events.Options;
 using TicketFlashSale.Modules.Events.Services;
 using TicketFlashSale.Shared.Persistence.Interceptors;
 
@@ -14,8 +16,8 @@ namespace TicketFlashSale.Modules.Events;
 public static class EventsModule
 {
     public static Guid FlagshipEventId => EventsDataSeeder.FlagshipEventId;
-    public static Guid IndieConcertEventId => EventsDataSeeder.IndieConcertEventId;
-    public static Guid ChamberSymphonyEventId => EventsDataSeeder.ChamberSymphonyEventId;
+    public static Guid SupernovaConcertEventId => EventsDataSeeder.SupernovaConcertEventId;
+    public static Guid EsportsFinalsEventId => EventsDataSeeder.EsportsFinalsEventId;
 
     public static IServiceCollection AddEventsModule(
         this IServiceCollection services,
@@ -30,6 +32,12 @@ public static class EventsModule
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AuditableEntityInterceptor>();
+
+        services.AddSingleton<IValidateOptions<SeedingOptions>, SeedingOptionsValidator>();
+        services
+            .AddOptions<SeedingOptions>()
+            .Bind(configuration.GetSection(SeedingOptions.SectionName))
+            .ValidateOnStart();
 
         services.AddDbContextPool<EventsDbContext>((sp, options) =>
         {

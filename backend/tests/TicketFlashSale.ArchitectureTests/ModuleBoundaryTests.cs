@@ -141,6 +141,21 @@ public class ModuleBoundaryTests
         result.IsSuccessful.Should().BeTrue(FormatFailures(result));
     }
 
+    [Fact]
+    public void Modules_ShouldNotReference_OpenTelemetry()
+    {
+        foreach (var (moduleName, assembly) in ModuleAssemblies)
+        {
+            var result = Types.InAssembly(assembly)
+                .ShouldNot()
+                .HaveDependencyOnAny("OpenTelemetry", "Npgsql.OpenTelemetry")
+                .GetResult();
+
+            result.IsSuccessful.Should().BeTrue(
+                because: $"Module '{moduleName}' must not reference OpenTelemetry: {FormatFailures(result)}");
+        }
+    }
+
     private static string FormatFailures(TestResult result) =>
         result.FailingTypeNames is null ? string.Empty : string.Join(", ", result.FailingTypeNames);
 }

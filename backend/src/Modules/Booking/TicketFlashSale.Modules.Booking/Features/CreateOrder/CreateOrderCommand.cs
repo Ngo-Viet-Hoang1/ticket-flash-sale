@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ using TicketFlashSale.Modules.Booking.Data;
 using TicketFlashSale.Modules.Booking.Data.Entities;
 using TicketFlashSale.Modules.Booking.Features.Common;
 using TicketFlashSale.Modules.Booking.Options;
+using TicketFlashSale.Modules.Booking.Services;
 using TicketFlashSale.Shared.Exceptions;
 
 namespace TicketFlashSale.Modules.Booking.Features.CreateOrder;
@@ -57,6 +59,7 @@ internal sealed class CreateOrderCommandValidator : AbstractValidator<CreateOrde
 internal sealed class CreateOrderCommandHandler(
     BookingDbContext db,
     ISeatHoldStrategy seatHoldStrategy,
+    BookingMetrics metrics,
     IOptions<BookingOptions> options,
     TimeProvider timeProvider)
     : IRequestHandler<CreateOrderCommand, OrderDetailsDto>
@@ -93,14 +96,33 @@ internal sealed class CreateOrderCommandHandler(
             Guid orderId = Guid.CreateVersion7();
             DateTimeOffset expiresAt = now.AddMinutes(options.Value.HoldDurationMinutes);
 
-            await seatHoldStrategy.HoldSeatsAsync(
-                request.EventId,
-                request.UserId,
-                orderId,
-                seatIdsInLockOrder,
-                now,
-                expiresAt,
-                ct);
+            long holdStart = Stopwatch.GetTimestamp();
+            string holdResult = BookingMetrics.HoldResultError;
+            try
+            {
+                await seatHoldStrategy.HoldSeatsAsync(
+                    request.EventId,
+                    request.UserId,
+                    orderId,
+                    seatIdsInLockOrder,
+                    now,
+                    expiresAt,
+                    ct);
+                holdResult = BookingMetrics.HoldResultSuccess;
+            }
+            catch (ConflictException)
+            {
+                holdResult = BookingMetrics.HoldResultConflict;
+                metrics.RecordOrderHoldConflict(
+                    options.Value.HoldStrategy,
+                    BookingMetrics.ConflictReasonLockOrCas);
+                throw;
+            }
+            finally
+            {
+                double elapsedMs = Stopwatch.GetElapsedTime(holdStart).TotalMilliseconds;
+                metrics.RecordSeatHoldDuration(elapsedMs, options.Value.HoldStrategy, holdResult);
+            }
 
             Order order = BuildPendingOrder(
                 orderId,
@@ -188,15 +210,21 @@ internal sealed class CreateOrderCommandHandler(
                 "One or more selected seats do not exist for this event.");
         }
 
-        bool hasUnavailableSeat = seatSnapshots.Any(snapshot =>
-            snapshot.Status == EventSeatStatus.Sold ||
-            (snapshot.Status == EventSeatStatus.Held && snapshot.HeldUntil > now));
-
-        if (hasUnavailableSeat)
+        if (options.Value.EnablePreTransactionFastFail)
         {
-            throw new ConflictException(
-                "Seat.Conflict",
-                "One or more selected seats are no longer available.");
+            bool hasUnavailableSeat = seatSnapshots.Any(snapshot =>
+                snapshot.Status == EventSeatStatus.Sold ||
+                (snapshot.Status == EventSeatStatus.Held && snapshot.HeldUntil > now));
+
+            if (hasUnavailableSeat)
+            {
+                metrics.RecordOrderHoldConflict(
+                    options.Value.HoldStrategy,
+                    BookingMetrics.ConflictReasonFastFail);
+                throw new ConflictException(
+                    "Seat.Conflict",
+                    "One or more selected seats are no longer available.");
+            }
         }
 
         return seatSnapshots;

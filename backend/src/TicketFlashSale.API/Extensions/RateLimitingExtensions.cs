@@ -14,6 +14,8 @@ public static class RateLimitingExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        bool enabled = configuration.GetValue("RateLimiting:Enabled", true);
+
         var authPermitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
         var authWindowSeconds = configuration.GetValue("RateLimiting:AuthWindowSeconds", 60);
         var authSegmentsPerWindow = configuration.GetValue("RateLimiting:AuthSegmentsPerWindow", 4);
@@ -61,20 +63,24 @@ public static class RateLimitingExtensions
             };
 
             options.AddPolicy(AuthPolicyName, httpContext =>
-                CreateSlidingWindowPartition(
-                    httpContext,
-                    "auth",
-                    authPermitLimit,
-                    authWindowSeconds,
-                    authSegmentsPerWindow));
+                enabled
+                    ? CreateSlidingWindowPartition(
+                        httpContext,
+                        "auth",
+                        authPermitLimit,
+                        authWindowSeconds,
+                        authSegmentsPerWindow)
+                    : RateLimitPartition.GetNoLimiter("disabled"));
 
             options.AddPolicy(PublicReadPolicyName, httpContext =>
-                CreateSlidingWindowPartition(
-                    httpContext,
-                    "public",
-                    publicReadPermitLimit,
-                    publicReadWindowSeconds,
-                    publicReadSegmentsPerWindow));
+                enabled
+                    ? CreateSlidingWindowPartition(
+                        httpContext,
+                        "public",
+                        publicReadPermitLimit,
+                        publicReadWindowSeconds,
+                        publicReadSegmentsPerWindow)
+                    : RateLimitPartition.GetNoLimiter("disabled"));
         });
 
         return services;

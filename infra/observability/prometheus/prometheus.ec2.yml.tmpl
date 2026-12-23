@@ -1,0 +1,42 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: ticketflashsale-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['${API_PRIVATE_IP}:8080']
+        labels:
+          service: ticketflashsale-api
+          env: ec2-benchmark
+
+  - job_name: postgres-exporter
+    static_configs:
+      - targets: ['${DB_PRIVATE_IP}:9187']
+        labels:
+          db: postgres-main
+          env: ec2-benchmark
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ['${API_PRIVATE_IP}:9100']
+        labels:
+          node: ec2-api
+          role: api
+          env: ec2-benchmark
+      - targets: ['${DB_PRIVATE_IP}:9100']
+        labels:
+          node: ec2-db
+          role: db
+          env: ec2-benchmark
+      - targets: ['${LOADGEN_PRIVATE_IP}:9100']
+        labels:
+          node: ec2-loadgen
+          role: loadgen
+          env: ec2-benchmark
+      - targets: ['${OBS_PRIVATE_IP}:9100']
+        labels:
+          node: ec2-obs
+          role: obs
+          env: ec2-benchmark

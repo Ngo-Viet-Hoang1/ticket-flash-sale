@@ -21,6 +21,7 @@ Turn a phase, flow, or version goal into a single approved contract in `docs/spe
 1. **Read-Only Context Load**
    - Read `AGENTS.md`, relevant `docs/adr/*.md`, existing `docs/specs/*.md`, and affected code files.
    - Do not re-ask decisions already settled in ADRs or existing code.
+   - Verify every referenced symbol, table, and contract directly against current `HEAD` code before reusing text from older specs; when specifying cloud/infra hardware (instance types, vCPU:RAM ratios, pricing), verify current provider specs via web search rather than estimating from memory.
 
 2. **Focused Grill-Me Interview**
    - Surface ONLY unresolved decisions: API contracts, DTO shapes, status/error matrices, concurrency invariants, failure/compensation paths, and simplicity cuts.

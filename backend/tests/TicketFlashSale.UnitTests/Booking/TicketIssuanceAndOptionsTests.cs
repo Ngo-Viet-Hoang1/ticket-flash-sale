@@ -91,6 +91,23 @@ public class TicketIssuanceAndOptionsTests
     }
 
     [Fact]
+    public void BookingOptions_EnablePreTransactionFastFail_ShouldDefaultToTrueAndAllowFalseForPessimisticLock()
+    {
+        BookingOptions defaultOptions = new();
+        defaultOptions.EnablePreTransactionFastFail.Should().BeTrue();
+
+        BookingOptionsValidator validator = new();
+        ValidateOptionsResult v0NoFastFail = validator.Validate(null, new BookingOptions
+        {
+            HoldStrategy = HoldStrategy.PessimisticLock,
+            EnablePreTransactionFastFail = false,
+            TicketSigningKey = SigningKey
+        });
+
+        v0NoFastFail.Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
     public void Order_StateGuards_ShouldEnforceMarkPaidRefundRequiredAndRefunded()
     {
         DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddMinutes(5);

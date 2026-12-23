@@ -44,6 +44,16 @@ public class EventsDataSeederLogicTests
         sections.Count(s => s.Name.StartsWith("Corner", StringComparison.Ordinal)).Should().Be(4);
     }
 
+    [Theory]
+    [InlineData(0, "A")]
+    [InlineData(25, "Z")]
+    [InlineData(26, "AA")]
+    [InlineData(27, "AB")]
+    public void FormatRowLabel_ShouldHandleSingleAndMultiLetterRows(int rowIndex, string expected)
+    {
+        EventsDataSeeder.FormatRowLabel(rowIndex).Should().Be(expected);
+    }
+
     [Fact]
     public void CreatePhysicalSeats_ShouldGenerateExactly10000UniqueSeats()
     {
@@ -78,85 +88,90 @@ public class EventsDataSeederLogicTests
     }
 
     [Fact]
-    public void CreateEventsCatalog_ShouldGenerateExactly50DiverseEvents()
+    public void CreateEventsCatalog_ShouldGenerate20DiverseStadiumEvents()
     {
         Guid stadiumVenueId = EventsDataSeeder.FlagshipVenueId;
-        Guid theaterVenueId = EventsDataSeeder.StarlightTheaterVenueId;
 
-        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, theaterVenueId, _referenceNow);
+        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, _referenceNow);
 
-        events.Should().HaveCount(50);
+        events.Should().HaveCount(20);
+        events.Should().AllSatisfy(e => e.VenueId.Should().Be(stadiumVenueId));
 
         var onSale = events.Where(e => e.Status == EventStatus.OnSale).ToList();
         onSale.Should().HaveCount(3);
         onSale.Should().AllSatisfy(e => e.IsOnSale(_referenceNow).Should().BeTrue());
 
         Event flagship = onSale.Single(e => e.Id == EventsDataSeeder.FlagshipEventId);
-        flagship.Title.Should().Be("Chaotic Star Sea Live: Supernova World Tour 2026");
-        flagship.VenueId.Should().Be(stadiumVenueId);
+        flagship.Title.Should().Be("Premier Grand Championship Final: Tiannan vs Moulan Plains");
+        flagship.Category.Should().Be(EventCategory.Sports);
 
-        Event indieConcert = onSale.Single(e => e.Id == EventsDataSeeder.IndieConcertEventId);
-        indieConcert.VenueId.Should().Be(theaterVenueId);
+        onSale.Single(e => e.Id == EventsDataSeeder.SupernovaConcertEventId)
+            .Category.Should().Be(EventCategory.Concert);
 
-        Event chamberSymphony = onSale.Single(e => e.Id == EventsDataSeeder.ChamberSymphonyEventId);
-        chamberSymphony.VenueId.Should().Be(theaterVenueId);
+        onSale.Single(e => e.Id == EventsDataSeeder.EsportsFinalsEventId)
+            .Category.Should().Be(EventCategory.Esports);
 
         var upcoming = events.Where(e => e.Status == EventStatus.Published).ToList();
         upcoming.Should().HaveCount(4);
-        upcoming.Should().AllSatisfy(e =>
-        {
-            e.VenueId.Should().Be(stadiumVenueId);
-            e.SaleStartAt.Should().BeAfter(_referenceNow);
-        });
+        upcoming.Should().AllSatisfy(e => e.SaleStartAt.Should().BeAfter(_referenceNow));
 
         var soldOut = events.Where(e => e.Status == EventStatus.SoldOut).ToList();
-        soldOut.Should().HaveCount(5);
+        soldOut.Should().HaveCount(3);
 
         var past = events.Where(e => e.Status == EventStatus.Ended).ToList();
-        past.Should().HaveCount(33);
+        past.Should().HaveCount(5);
         past.Should().AllSatisfy(e => e.EventDate.Should().BeBefore(_referenceNow));
 
         var drafts = events.Where(e => e.Status == EventStatus.Draft).ToList();
         drafts.Should().HaveCount(5);
 
-        (onSale.Count + upcoming.Count + soldOut.Count + past.Count + drafts.Count).Should().Be(50);
+        (onSale.Count + upcoming.Count + soldOut.Count + past.Count + drafts.Count).Should().Be(20);
     }
 
     [Fact]
-    public void CreateTicketTiers_ShouldInclude4RichTiersForFlagshipEvent()
+    public void CreateTicketTiers_ShouldAssign4UniformStadiumTiersToEveryEvent()
     {
-        Guid stadiumVenueId = EventsDataSeeder.FlagshipVenueId;
-        Guid theaterVenueId = EventsDataSeeder.StarlightTheaterVenueId;
-        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, theaterVenueId, _referenceNow);
+        List<Event> events = EventsDataSeeder.CreateEventsCatalog(EventsDataSeeder.FlagshipVenueId, _referenceNow);
+        foreach (Event evt in events.Where(e => e.Id == Guid.Empty))
+        {
+            typeof(Event).GetProperty(nameof(Event.Id))!
+                .SetValue(evt, Guid.NewGuid());
+        }
 
-        List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events, EventsDataSeeder.FlagshipEventId);
+        List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events);
+
+        tiers.Should().HaveCount(20 * 4);
+
+        foreach (Event evt in events)
+        {
+            var eventTiers = tiers.Where(t => t.EventId == evt.Id).ToList();
+            eventTiers.Should().HaveCount(4);
+            eventTiers.Select(t => t.Name).Should().BeEquivalentTo(["VIP", "CAT 1", "CAT 2", "Standard"]);
+        }
 
         var flagshipTiers = tiers.Where(t => t.EventId == EventsDataSeeder.FlagshipEventId).ToList();
-        flagshipTiers.Should().HaveCount(4);
-        flagshipTiers.Select(t => t.Name).Should().Contain(["VIP", "CAT 1", "CAT 2", "Standard"]);
         flagshipTiers.Single(t => t.Name == "VIP").Price.Should().Be(150.00m);
         flagshipTiers.Single(t => t.Name == "CAT 1").Price.Should().Be(100.00m);
         flagshipTiers.Single(t => t.Name == "CAT 2").Price.Should().Be(60.00m);
         flagshipTiers.Single(t => t.Name == "Standard").Price.Should().Be(35.00m);
 
-        var indieTiers = tiers.Where(t => t.EventId == EventsDataSeeder.IndieConcertEventId).ToList();
-        indieTiers.Should().HaveCount(2);
-        indieTiers.Single(t => t.Name == "VIP").Price.Should().Be(80.00m);
-        indieTiers.Single(t => t.Name == "Standard").Price.Should().Be(40.00m);
+        var concertTiers = tiers.Where(t => t.EventId == EventsDataSeeder.SupernovaConcertEventId).ToList();
+        concertTiers.Single(t => t.Name == "VIP").Price.Should().Be(140.00m);
+        concertTiers.Single(t => t.Name == "CAT 1").Price.Should().Be(95.00m);
+        concertTiers.Single(t => t.Name == "CAT 2").Price.Should().Be(55.00m);
+        concertTiers.Single(t => t.Name == "Standard").Price.Should().Be(30.00m);
 
-        var symphonyTiers = tiers.Where(t => t.EventId == EventsDataSeeder.ChamberSymphonyEventId).ToList();
-        symphonyTiers.Should().HaveCount(2);
-        symphonyTiers.Single(t => t.Name == "VIP").Price.Should().Be(95.00m);
-        symphonyTiers.Single(t => t.Name == "Standard").Price.Should().Be(45.00m);
-
-        tiers.Count.Should().Be(4 + (49 * 2));
+        var esportsTiers = tiers.Where(t => t.EventId == EventsDataSeeder.EsportsFinalsEventId).ToList();
+        esportsTiers.Single(t => t.Name == "VIP").Price.Should().Be(120.00m);
+        esportsTiers.Single(t => t.Name == "CAT 1").Price.Should().Be(85.00m);
+        esportsTiers.Single(t => t.Name == "CAT 2").Price.Should().Be(50.00m);
+        esportsTiers.Single(t => t.Name == "Standard").Price.Should().Be(25.00m);
     }
 
     [Fact]
-    public void BuildFlagshipSeedBlueprint_ShouldAssignTiersPerSectionAccurately()
+    public void BuildStadiumSeedBlueprint_ShouldAssignTiersPerSectionAccurately()
     {
         Guid stadiumVenueId = EventsDataSeeder.FlagshipVenueId;
-        Guid theaterVenueId = EventsDataSeeder.StarlightTheaterVenueId;
         List<Section> sections = EventsDataSeeder.CreateSections(stadiumVenueId);
         foreach (Section section in sections)
         {
@@ -171,16 +186,16 @@ public class EventsDataSeederLogicTests
                 .SetValue(seat, Guid.NewGuid());
         }
 
-        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, theaterVenueId, _referenceNow);
+        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, _referenceNow);
         Event flagship = events.Single(e => e.Id == EventsDataSeeder.FlagshipEventId);
-        List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events, EventsDataSeeder.FlagshipEventId);
+        List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events);
         foreach (TicketTier tier in tiers)
         {
             typeof(TicketTier).GetProperty(nameof(TicketTier.Id))!
                 .SetValue(tier, Guid.NewGuid());
         }
 
-        EventSeedBlueprintDto blueprint = EventsDataSeeder.BuildFlagshipSeedBlueprint(
+        EventSeedBlueprintDto blueprint = EventsDataSeeder.BuildStadiumSeedBlueprint(
             flagship,
             sections,
             physicalSeats,
@@ -193,87 +208,5 @@ public class EventsDataSeederLogicTests
             .GroupBy(s => s.SectionId)
             .Should()
             .AllSatisfy(g => g.Select(s => s.TicketTierId).Distinct().Should().HaveCount(1));
-    }
-
-    [Fact]
-    public void CreateTheaterSections_ShouldGenerate2SectionsWith200TotalCapacity()
-    {
-        Guid venueId = EventsDataSeeder.StarlightTheaterVenueId;
-
-        List<Section> sections = EventsDataSeeder.CreateTheaterSections(venueId);
-
-        sections.Should().HaveCount(2);
-        sections.Sum(s => s.Capacity).Should().Be(200);
-        sections.Should().AllSatisfy(s => s.VenueId.Should().Be(venueId));
-        sections.Select(s => s.Name).Should().ContainInOrder("Orchestra Front", "Balcony Tier");
-    }
-
-    [Fact]
-    public void CreatePhysicalSeats_ForTheaterSections_ShouldGenerate200UniqueSeats()
-    {
-        List<Section> theaterSections = EventsDataSeeder.CreateTheaterSections(EventsDataSeeder.StarlightTheaterVenueId);
-        foreach (Section section in theaterSections)
-        {
-            typeof(Section).GetProperty(nameof(Section.Id))!
-                .SetValue(section, Guid.NewGuid());
-        }
-
-        List<Seat> seats = EventsDataSeeder.CreatePhysicalSeats(theaterSections);
-
-        seats.Should().HaveCount(200);
-        seats.Select(s => (s.SectionId, s.RowLabel, s.SeatNumber)).Distinct().Should().HaveCount(200);
-    }
-
-    [Fact]
-    public void BuildTheaterSeedBlueprint_ShouldMapOrchestraFrontToVipAndBalconyTierToStandard()
-    {
-        Guid stadiumVenueId = EventsDataSeeder.FlagshipVenueId;
-        Guid theaterVenueId = EventsDataSeeder.StarlightTheaterVenueId;
-        List<Section> sections = EventsDataSeeder.CreateTheaterSections(theaterVenueId);
-        foreach (Section section in sections)
-        {
-            typeof(Section).GetProperty(nameof(Section.Id))!
-                .SetValue(section, Guid.NewGuid());
-        }
-
-        List<Seat> physicalSeats = EventsDataSeeder.CreatePhysicalSeats(sections);
-        foreach (Seat seat in physicalSeats)
-        {
-            typeof(Seat).GetProperty(nameof(Seat.Id))!
-                .SetValue(seat, Guid.NewGuid());
-        }
-
-        List<Event> events = EventsDataSeeder.CreateEventsCatalog(stadiumVenueId, theaterVenueId, _referenceNow);
-        Event indieConcert = events.Single(e => e.Id == EventsDataSeeder.IndieConcertEventId);
-        List<TicketTier> tiers = EventsDataSeeder.CreateTicketTiers(events, EventsDataSeeder.FlagshipEventId);
-        foreach (TicketTier tier in tiers)
-        {
-            typeof(TicketTier).GetProperty(nameof(TicketTier.Id))!
-                .SetValue(tier, Guid.NewGuid());
-        }
-
-        EventSeedBlueprintDto blueprint = EventsDataSeeder.BuildTheaterSeedBlueprint(
-            indieConcert,
-            sections,
-            physicalSeats,
-            tiers);
-
-        blueprint.EventId.Should().Be(EventsDataSeeder.IndieConcertEventId);
-        blueprint.Currency.Should().Be("USD");
-        blueprint.Seats.Should().HaveCount(200);
-        blueprint.Seats.Where(s => s.SectionName == "Orchestra Front")
-            .Should().HaveCount(100)
-            .And.AllSatisfy(s =>
-            {
-                s.TierName.Should().Be("VIP");
-                s.UnitPrice.Should().Be(80.00m);
-            });
-        blueprint.Seats.Where(s => s.SectionName == "Balcony Tier")
-            .Should().HaveCount(100)
-            .And.AllSatisfy(s =>
-            {
-                s.TierName.Should().Be("Standard");
-                s.UnitPrice.Should().Be(40.00m);
-            });
     }
 }
